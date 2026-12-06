@@ -522,6 +522,8 @@ class CodeEditor(TextArea):
 
     async def _on_key(self, event: events.Key) -> None:
         key = event.key
+        if self._selecting:  # a mouse press whose release never arrived: typing wins
+            self._end_mouse_selection()
         if self.popup_open and key in ("up", "down", "tab", "enter", "escape", "pageup", "pagedown"):
             event.stop()
             event.prevent_default()
