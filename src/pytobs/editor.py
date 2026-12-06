@@ -311,15 +311,18 @@ class CodeEditor(TextArea):
                 self._apply_folds()  # a jump into a folded block opens it
         super()._watch_selection(previous_selection, selection)
 
-    def on_click(self, event: events.Click) -> None:
-        # a click on the ▾ / ▸ column folds or unfolds that block
-        if event.x != 0 or not self.show_line_numbers:
-            return
+    def _gutter_click(self, event: events.MouseEvent) -> bool:
+        """A press on the ▾ / ▸ column folds or unfolds; on a ● dot it shows the problem."""
+        if event.x != 0 or not self.show_line_numbers or event.button != 1:
+            return False
         row = self.wrapped_document.offset_to_location((0, event.y + int(self.scroll_offset.y)))[0]
         if row in self.diagnostics and row not in self.folds:
-            self.post_message(self.MarkerClicked(row))  # the ● dot: show the full message
+            self.post_message(self.MarkerClicked(row))
         elif row in self.folds or block_end(self.document.lines, row) is not None:
             self.action_toggle_fold(row)
+        else:
+            return False
+        return True
 
     # ── room below the last line ─────────────────────────────────────────────
 
@@ -349,6 +352,14 @@ class CodeEditor(TextArea):
         self.add_lines(row - self.document.line_count + 1)
 
     async def _on_mouse_down(self, event: events.MouseDown) -> None:
+        if self._gutter_click(event):
+            # don't start a mouse selection: it grabs the mouse and hides the cursor,
+            # and after the lines shift the terminal could leave it stuck that way
+            event.stop()
+            self.focus()
+            self._end_mouse_selection()
+            self._restart_blink()
+            return
         # a click in the empty space under the code creates the lines down to that row
         offset = event.y + int(self.scroll_offset.y)
         below = offset - self.wrapped_document.height
