@@ -315,6 +315,7 @@ class GitScreen(ModalScreen["Path | None"]):
         Binding("alt+l", "pull", show=False),
         Binding("alt+r", "remote", show=False),
         Binding("alt+i", "ignore", show=False),
+        Binding("alt+h", "history", show=False),
     ]
 
     def __init__(self, folder: Path) -> None:
@@ -582,6 +583,9 @@ class GitScreen(ModalScreen["Path | None"]):
             got,
         )
 
+    def action_history(self) -> None:
+        self.dismiss("history")  # the app opens the history of the file in focus
+
     def action_ignore(self) -> None:
         if self.st and self.st.root:
             ignore = self.st.root / ".gitignore"
@@ -614,3 +618,52 @@ def github_url(text: str) -> str:
     if text.count("/") == 1 and " " not in text:
         return f"https://github.com/{text}.git"
     return text
+
+
+class HistoryScreen(ModalScreen[int | None]):
+    """Earlier committed versions of one file. Enter brings the chosen one back into the editor."""
+
+    DEFAULT_CSS = f"""
+    HistoryScreen {{ {_CARD} }}
+    HistoryScreen > Vertical {{ width: 84; max-width: 94%; height: auto; margin-top: 3; background: {C.surface}; padding: 1 2; }}
+    HistoryScreen #title {{ height: auto; margin-bottom: 1; }}
+    HistoryScreen OptionList, HistoryScreen OptionList:focus {{
+        border: none; background: {C.surface}; max-height: 18; padding: 0;
+    }}
+    HistoryScreen OptionList > .option-list--option-highlighted {{ background: {C.overlay}; }}
+    HistoryScreen #keys {{ color: {C.faint}; height: auto; margin-top: 1; }}
+    """
+    BINDINGS = [Binding("escape", "cancel", show=False)]
+
+    def __init__(self, name: str, versions: list) -> None:
+        super().__init__()
+        self.file_name = name
+        self.versions = versions
+
+    def compose(self) -> ComposeResult:
+        title = Text()
+        title.append("History of ", style=C.muted)
+        title.append(self.file_name, style=Style(color=C.text, bold=True))
+        options = []
+        for v in self.versions:
+            t = Text()
+            t.append(f"{v.sha}  ", style=C.faint)
+            t.append(f"{v.when:<16}", style=C.accent)
+            t.append(v.message, style=C.text)
+            options.append(Option(t))
+        with Vertical():
+            yield Static(title, id="title")
+            yield OptionList(*options)
+            yield Static(
+                "Enter bring this version back into the editor (Ctrl+Z undoes)   Esc close", id="keys"
+            )
+
+    def on_mount(self) -> None:
+        self.query_one(OptionList).highlighted = 0
+        self.query_one(OptionList).focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(event.option_index)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)

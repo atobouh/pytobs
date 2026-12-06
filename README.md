@@ -69,6 +69,7 @@ To remove everything: `pytobs --uninstall` and then `uv tool uninstall pytobs`.
 | **Alt+← / Alt+→** or **Ctrl+PgUp / Ctrl+PgDn** | Previous / next open file · **Alt+1 … Alt+9** jump to one |
 | **Ctrl+W** | Close the file in focus (click × or middle-click a tab too) |
 | **Ctrl+K → Save as / Rename file** | Name or rename the file in focus |
+| **Alt+H** | File history: every committed version of the file in focus; Enter brings one back into the editor (Ctrl+Z undoes, Alt+G commits it again) |
 | **Alt+G** | Git: start a repository (with a Python `.gitignore`), see what changed, write a message and Enter to commit everything · **Alt+P** push · **Alt+L** pull · **Alt+R** link a GitHub repository · **Alt+I** edit `.gitignore`. The status bar shows the branch and how many files changed |
 
 **Moving around**

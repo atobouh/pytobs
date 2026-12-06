@@ -38,7 +38,16 @@ from .env import Interpreter, find_interpreter, interpreter_version
 from .output import OutputLog
 from .paths import Config, Session, atomic_write, data_dir, new_scratch_path, scratch_dir
 from .runner import Run
-from .screens import ConfirmPrompt, FileTree, FindBar, GitScreen, HelpCard, OutlineScreen, TextPrompt
+from .screens import (
+    ConfirmPrompt,
+    FileTree,
+    FindBar,
+    GitScreen,
+    HelpCard,
+    HistoryScreen,
+    OutlineScreen,
+    TextPrompt,
+)
 from .stats import Stats, fmt_duration, level
 from .theme import APP_THEME, C, G
 from .trace_view import Trace, TraceView
@@ -230,6 +239,7 @@ class Pytobs(App[None]):
         Binding("ctrl+f", "find", "Find", priority=True),
         Binding("alt+e", "toggle_files", "Files", priority=True),
         Binding("alt+g", "git", "Git", priority=True),
+        Binding("alt+h", "file_history", "File history", priority=True),
         Binding("f1", "help_word", "Explain word", priority=True),
         Binding("f2", "rename_symbol", "Rename", priority=True),
         Binding("f12", "goto_definition", "Go to definition", priority=True),
@@ -724,11 +734,54 @@ class Pytobs(App[None]):
         self.save()
         self.push_screen(GitScreen(self.project_dir()), self._git_closed)
 
-    def _git_closed(self, open_path: Path | None) -> None:
-        if open_path is not None:
+    def _git_closed(self, open_path: Path | str | None) -> None:
+        if open_path == "history":
+            self.action_file_history()
+        elif isinstance(open_path, Path):
             self.open_file(open_path)
         self._refresh_files()
         self.refresh_git()
+
+    def action_file_history(self) -> None:
+        if isinstance(self.screen, ModalScreen) or not self.file_path:
+            return
+        self._load_history(self.file_path)
+
+    @work(group="git-history", exclusive=True)
+    @ignore_after_exit
+    async def _load_history(self, path: Path) -> None:
+        if not git.git_bin():
+            self.notify("Git isn't installed (Alt+G shows how)", severity="warning")
+            return
+        st = await git.status(path.parent)
+        if st.root is None:
+            self.notify("This folder isn't in Git yet: Alt+G, then Enter, starts it", timeout=3)
+            return
+        versions = await git.file_history(st.root, path)
+        if not versions:
+            self.notify(f"{path.name} has no commits yet: commit it with Alt+G first", timeout=3)
+            return
+        self.push_screen(
+            HistoryScreen(path.name, versions), partial(self._restore_version, path, st.root, versions)
+        )
+
+    def _restore_version(self, path: Path, root: Path, versions: list, index: int | None) -> None:
+        if index is None:
+            return
+        self.run_worker(self._do_restore(path, root, versions[index]), group="git-history")
+
+    @ignore_after_exit
+    async def _do_restore(self, path: Path, root: Path, version) -> None:
+        text = await git.file_at(root, version)
+        if text is None:
+            self.notify("Couldn't read that version", severity="error")
+            return
+        if self.file_path != path:
+            self.open_file(path)
+        self._replace_document(text)
+        self.notify(
+            f"Brought back the version from {version.when} ({version.message}). Ctrl+Z undoes.", timeout=4
+        )
 
     def refresh_git(self) -> None:
         self.run_worker(self._load_git(), exclusive=True, group="git-status")
@@ -2037,6 +2090,11 @@ class Pytobs(App[None]):
         yield SystemCommand("Rename file", "Give this file a new name", self.action_rename_file)
         yield SystemCommand("Files", "Show or hide the files sidebar  (Alt+E)", self.action_toggle_files)
         yield SystemCommand("Git", "Start a repository, commit, push to GitHub  (Alt+G)", self.action_git)
+        yield SystemCommand(
+            "File history",
+            "Bring back an earlier committed version of this file  (Alt+H)",
+            self.action_file_history,
+        )
         yield SystemCommand("Outline", "Functions and classes in this file  (Ctrl+O)", self.action_outline)
         yield SystemCommand("Go to line", "Jump to a line number  (Ctrl+O, then :42)", self.action_goto_line)
         yield SystemCommand("Find and replace", "Search this file  (Ctrl+F)", self.action_find)

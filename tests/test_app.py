@@ -540,3 +540,45 @@ async def test_git_panel_init_commit_push(tmp_path: Path, monkeypatch: pytest.Mo
         assert "first" in log.stdout
         await pilot.press("escape")
         await until(lambda: app.git_status is not None and app.git_status.root is not None)
+
+
+async def test_bring_back_a_committed_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+    import subprocess
+
+    if not shutil.which("git"):
+        pytest.skip("git not installed")
+    for key, value in (("GIT_AUTHOR_NAME", "A"), ("GIT_AUTHOR_EMAIL", "a@b.c")):
+        monkeypatch.setenv(key, value)
+        monkeypatch.setenv(key.replace("AUTHOR", "COMMITTER"), value)
+    project = tmp_path / "p"
+    (project / "src").mkdir(parents=True)
+    script = project / "src" / "game.py"
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=project, check=True, capture_output=True)
+
+    git("init", "-q")
+    script.write_text("hp = 10\n")
+    git("add", "-A")
+    git("commit", "-qm", "first")
+    script.write_text("hp = 20\n")
+    git("commit", "-qam", "second")
+    script.write_text("oops\n")  # edited, saved, closed: the committed versions are what's left
+    app = Pytobs(path=script, python=sys.executable)
+    async with app.run_test(size=(120, 30)) as pilot:
+        await pilot.press("alt+h")
+        for _ in range(100):
+            await pilot.pause(0.05)
+            if type(app.screen).__name__ == "HistoryScreen":
+                break
+        screen = app.screen
+        assert [v.message for v in screen.versions] == ["second", "first"]
+        await pilot.press("down", "enter")
+        for _ in range(100):
+            await pilot.pause(0.05)
+            if app.editor.text == "hp = 10\n":
+                break
+        assert app.editor.text == "hp = 10\n"
+        await pilot.press("ctrl+z")
+        assert app.editor.text == "oops\n"

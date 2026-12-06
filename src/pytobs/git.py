@@ -70,7 +70,7 @@ def git_bin() -> str | None:
     return shutil.which("git")
 
 
-async def run(args: list[str], cwd: Path) -> Result:
+async def run(args: list[str], cwd: Path, strip: bool = True) -> Result:
     exe = git_bin()
     if not exe:
         return Result(127, "Git is not installed.")
@@ -89,7 +89,8 @@ async def run(args: list[str], cwd: Path) -> Result:
         out, _ = await proc.communicate()
     except OSError as exc:
         return Result(1, str(exc))
-    return Result(proc.returncode or 0, out.decode("utf-8", "replace").strip())
+    text = out.decode("utf-8", "replace")
+    return Result(proc.returncode or 0, text.strip() if strip else text)
 
 
 async def status(folder: Path) -> Status:
@@ -164,3 +165,36 @@ async def set_identity(root: Path, name: str, email: str) -> Result:
 
 def needs_identity(res: Result) -> bool:
     return "tell me who you are" in res.out or "user.email" in res.out and not res.ok
+
+
+@dataclass
+class Version:
+    sha: str
+    when: str  # "2 days ago"
+    message: str
+    path: str  # the file's path in that commit, relative to the repository root
+
+
+async def file_history(root: Path, file: Path, limit: int = 60) -> list[Version]:
+    """Commits that changed this file, newest first (follows renames)."""
+    # run beside the file so no path arithmetic is needed; --name-only paths are root-relative
+    res = await run(
+        ["log", "--follow", f"-n{limit}", "--name-only", "--format=%x00%h%x1f%ar%x1f%s", "--", file.name],
+        file.parent,
+    )
+    rel = file.name
+    if not res.ok:
+        return []
+    versions = []
+    for block in res.out.split("\x00")[1:]:
+        lines = [line for line in block.splitlines() if line.strip()]
+        if not lines:
+            continue
+        sha, when, message = (lines[0].split("\x1f") + ["", ""])[:3]
+        versions.append(Version(sha, when, message, lines[1] if len(lines) > 1 else rel))
+    return versions
+
+
+async def file_at(root: Path, version: Version) -> str | None:
+    res = await run(["show", f"{version.sha}:{version.path}"], root, strip=False)
+    return res.out.replace("\r\n", "\n") if res.ok else None
