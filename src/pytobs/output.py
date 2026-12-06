@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+
+from rich.ansi import AnsiDecoder
 from rich.style import Style
 from rich.text import Text
 from textual import events
@@ -14,6 +17,11 @@ from textual.strip import Strip
 from .theme import C
 
 MAX_LINES = 5000
+
+# Terminal control sequences programs print: colours (rich, colorama, termcolor, logging),
+# erase-line and cursor-up (progress bars, rich live displays), clear-screen, hyperlinks.
+CONTROL_RE = re.compile(r"(\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|\r|\n)")
+INCOMPLETE_RE = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*|\][^\x07\x1b]*(?:\x1b)?)?\Z")
 
 
 class OutputLog(ScrollView, can_focus=True):
@@ -40,6 +48,7 @@ class OutputLog(ScrollView, can_focus=True):
         self._wrap_width = 0
         self._dropped = 0
         self._pending_cr = False
+        self._streams: dict[str, tuple[AnsiDecoder, list[str]]] = {}  # colour state, held partial code
 
     # ── content ──────────────────────────────────────────────────────────────
 
@@ -48,26 +57,54 @@ class OutputLog(ScrollView, can_focus=True):
         self.jumps = {}
         self._dropped = 0
         self._pending_cr = False
+        self._streams = {}
         self._rewrap_all()
 
-    def write(self, text: str, style: Style | str = "") -> None:
-        """Append raw program output; handles partial lines and carriage returns."""
+    def write(self, text: str, style: Style | str = "", stream: str = "out") -> None:
+        """Append raw program output: partial lines, colours and the cursor moves of progress bars."""
         follow = self._at_bottom()
+        decoder, held = self._streams.setdefault(stream, (AnsiDecoder(), [""]))
+        text = held[0] + text
+        held[0] = ""
+        if (m := INCOMPLETE_RE.search(text)) is not None:
+            held[0] = text[m.start() :]  # an escape code cut in half between two reads
+            text = text[: m.start()]
+        base = Style.parse(style) if isinstance(style, str) and style else (style or Style())
         start = len(self.lines) - 1
-        parts = text.split("\n")
-        for i, part in enumerate(parts):
-            if i:
+        for token in CONTROL_RE.split(text):
+            if not token:
+                continue
+            if token == "\n":
                 self.lines.append(Text())
-            if "\r" in part:
-                # progress bars: keep only what follows the last carriage return
-                segments = part.split("\r")
-                if any(segments[1:]):
+                self._pending_cr = False
+            elif token == "\r":
+                self._pending_cr = True  # the next text overwrites this line
+            elif token.startswith("\x1b["):
+                final, args = token[-1], token[2:-1]
+                if final == "m":
+                    decoder.decode_line(token)  # updates the decoder's current colour
+                elif final == "K":
                     self.lines[-1] = Text()
-                part = next((s for s in reversed(segments) if s), "")
-            if part:
-                self.lines[-1].append(part, style)
+                elif final in "AF":  # cursor up: the lines below get redrawn
+                    for _ in range(int(args) if args.isdigit() else 1):
+                        if len(self.lines) > 1:
+                            self.lines.pop()
+                    start = min(start, len(self.lines) - 1)
+                    self._pending_cr = True
+                elif final == "J" and args in ("2", "3"):
+                    self.lines = [Text()]
+                    self.jumps = {}
+                    start = 0
+            elif token.startswith("\x1b"):
+                continue  # hyperlinks and other codes: nothing to draw
+            else:
+                if self._pending_cr:
+                    self.lines[-1] = Text()
+                    self._pending_cr = False
+                color = decoder.style or Style()
+                self.lines[-1].append(token, base + color if color else base)
         self._trim()
-        self._rewrap_from(start)
+        self._rewrap_from(max(0, min(start, len(self.lines) - 1)))
         if follow:
             self.scroll_end(animate=False, immediate=True)
 

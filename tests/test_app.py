@@ -483,3 +483,60 @@ async def test_full_ruff_message_on_f1(tmp_path: Path) -> None:
         assert type(app.screen).__name__ == "HelpCard"  # arrows scroll, they don't close
         await pilot.press("escape")
         assert type(app.screen).__name__ != "HelpCard"
+
+
+async def test_git_panel_init_commit_push(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+    import subprocess
+
+    if not shutil.which("git"):
+        pytest.skip("git not installed")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))  # no name/email set yet
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    project = tmp_path / "proj"
+    project.mkdir()
+    script = project / "main.py"
+    script.write_text('print("hi")\n')
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)  # noqa: ASYNC221
+    app = Pytobs(path=script, python=sys.executable)
+
+    async def until(check) -> None:
+        for _ in range(200):
+            await pilot.pause(0.05)
+            if check():
+                return
+        raise AssertionError("timed out")
+
+    async with app.run_test(size=(120, 34)) as pilot:
+        await pilot.press("alt+g")
+        await until(lambda: type(app.screen).__name__ == "GitScreen" and app.screen.st is not None)
+        panel = app.screen
+        assert panel.st.root is None
+        await pilot.press("enter")  # start a repository
+        await until(lambda: panel.st and panel.st.root is not None and not panel.busy)
+        assert (project / ".gitignore").read_text().startswith("# Python")
+        assert {p for _, p in panel.st.changes} == {".gitignore", "main.py"}
+        await _type(pilot, "first")
+        await pilot.press("enter")
+        await until(lambda: type(app.screen).__name__ == "TextPrompt")  # who are you?
+        app.screen.query_one(Input).value = "Ada"
+        await pilot.press("enter")
+        await until(lambda: type(app.screen).__name__ == "TextPrompt" and "email" in app.screen._title)
+        app.screen.query_one(Input).value = "ada@example.com"
+        await pilot.press("enter")
+        await until(lambda: app.screen is panel and not panel.busy and panel.st.commits == 1)
+        assert panel.st.changes == []
+        await pilot.press("alt+r")
+        await until(lambda: type(app.screen).__name__ == "TextPrompt")
+        app.screen.query_one(Input).value = str(remote)
+        await pilot.press("enter")
+        await until(lambda: app.screen is panel and not panel.busy and panel.st.remote)
+        await pilot.press("alt+p")
+        await until(lambda: not panel.busy and panel.st.upstream)
+        log = subprocess.run(  # noqa: ASYNC221
+            ["git", "--git-dir", str(remote), "log", "--oneline", "--all"], capture_output=True, text=True
+        )
+        assert "first" in log.stdout
+        await pilot.press("escape")
+        await until(lambda: app.git_status is not None and app.git_status.root is not None)

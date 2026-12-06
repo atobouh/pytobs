@@ -150,3 +150,40 @@ async def test_completion_worker(source: str, tmp_path: Path) -> None:
         assert doc and (doc["signatures"] or doc["doc"])
     finally:
         await client.close()
+
+
+def _plain_lines(log) -> list[str]:
+    return [t.plain for t in log.lines]
+
+
+def test_output_understands_colours_and_cursor_codes() -> None:
+    from pytobs.output import OutputLog
+
+    log = OutputLog()
+    log._rewrap_from = lambda i: None  # no screen in this test
+    log._at_bottom = lambda: False
+    log.write("\x1b[31mred\x1b[0m plain\n")
+    first = log.lines[0]
+    assert first.plain == "red plain"
+    assert first.spans and first.spans[0].style.color.number == 1  # ANSI red
+    log.write("half \x1b[3")  # a colour code cut between two reads
+    log.write("2mgreen\x1b[0m\n")
+    assert log.lines[1].plain == "half green"
+    log.write("0%\r50%\r100%\n")
+    assert log.lines[2].plain == "100%"
+    log.write("bar 1\nbar 2")  # a live display redraws itself: up one line, erase, rewrite
+    log.write("\r\x1b[2K\x1b[1A\x1b[2Kbar 3\nbar 4")
+    assert _plain_lines(log)[3:] == ["bar 3", "bar 4"]
+    log.write("\n\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\\n")
+    assert log.lines[5].plain == "link"
+    log.write("\x1b[2J\x1b[Hfresh")
+    assert _plain_lines(log) == ["fresh"]
+
+
+def test_github_url_forms() -> None:
+    from pytobs.screens import github_url
+
+    assert github_url("you/project") == "https://github.com/you/project.git"
+    assert github_url("github.com/you/project") == "https://github.com/you/project.git"
+    assert github_url("https://github.com/you/project/") == "https://github.com/you/project.git"
+    assert github_url("git@github.com:you/project.git") == "git@github.com:you/project.git"

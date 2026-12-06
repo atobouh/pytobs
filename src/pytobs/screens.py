@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import Path
 
+from rich.style import Style
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
@@ -290,3 +291,326 @@ class FileTree(DirectoryTree):
 
     def action_act(self, what: str) -> None:
         self.post_message(self.Act(what, self.selected_path()))
+
+
+class GitScreen(ModalScreen["Path | None"]):
+    """Start a repository, commit everything, push and pull. Dismisses with a file to open, if any."""
+
+    DEFAULT_CSS = f"""
+    GitScreen {{ {_CARD} }}
+    GitScreen > Vertical {{ width: 84; max-width: 94%; height: auto; max-height: 90%; margin-top: 2;
+        background: {C.surface}; padding: 1 2; }}
+    GitScreen #head {{ height: auto; }}
+    GitScreen #files {{ height: auto; max-height: 14; margin: 1 0; overflow-y: auto; }}
+    GitScreen Input, GitScreen Input:focus {{
+        border: none; background: {C.overlay}; color: {C.text}; padding: 0 1; height: 1;
+    }}
+    GitScreen #keys {{ color: {C.faint}; height: auto; margin-top: 1; }}
+    GitScreen #log {{ color: {C.muted}; height: auto; max-height: 8; margin-top: 1; overflow-y: auto; }}
+    """
+    BINDINGS = [
+        Binding("escape", "close", show=False),
+        Binding("enter", "init", show=False),
+        Binding("alt+p", "push", show=False),
+        Binding("alt+l", "pull", show=False),
+        Binding("alt+r", "remote", show=False),
+        Binding("alt+i", "ignore", show=False),
+    ]
+
+    def __init__(self, folder: Path) -> None:
+        super().__init__()
+        self.folder = folder
+        self.st = None
+        self.busy = False
+
+    def compose(self) -> ComposeResult:
+        with Vertical():
+            yield Static(Text("Git", style=C.text), id="head")
+            yield Static(id="files")
+            yield Input(placeholder="what did you change?  Enter commits everything", id="message")
+            yield Static(id="keys")
+            yield Static(id="log")
+
+    def on_mount(self) -> None:
+        self.query_one(Input).display = False
+        self.refresh_status()
+
+    # ── drawing ──────────────────────────────────────────────────────────────
+
+    def refresh_status(self) -> None:
+        self.run_worker(self._load(), exclusive=True, group="git")
+
+    async def _load(self) -> None:
+        from . import git
+
+        if not git.git_bin():
+            self.st = None
+            self._draw_missing()
+            return
+        self.st = await git.status(self.folder)
+        self._draw()
+
+    def _draw_missing(self) -> None:
+        head = Text()
+        head.append("Git", style=Style(color=C.text, bold=True))
+        head.append("\n\nGit isn't installed on this computer. In PowerShell:\n\n", style=C.muted)
+        head.append("  winget install Git.Git\n\n", style=C.callable)
+        head.append("then close and reopen pytobs.", style=C.muted)
+        self.query_one("#head", Static).update(head)
+        self.query_one("#keys", Static).update(Text("Esc close", style=C.faint))
+
+    def _draw(self) -> None:
+        st = self.st
+        head = Text()
+        head.append("Git", style=Style(color=C.text, bold=True))
+        files = Text()
+        field = self.query_one(Input)
+        if st is None or st.root is None:
+            head.append(f"\n\n{short(self.folder)} is not a Git repository yet.", style=C.muted)
+            self.query_one("#files", Static).update(Text(""))
+            keys = Text()
+            keys.append("Enter", style=C.text)
+            keys.append(
+                "  start one here: git init, plus a .gitignore that keeps .venv, caches and .env out",
+                style=C.muted,
+            )
+            keys.append("\nEsc", style=C.text)
+            keys.append("    close", style=C.muted)
+            self.query_one("#head", Static).update(head)
+            self.query_one("#keys", Static).update(keys)
+            field.display = False
+            self.set_focus(None)
+            return
+        head.append(f"   {st.branch or 'main'}", style=C.accent)
+        n = len(st.changes)
+        head.append(f"  {G_SEP}  {n} change{'s' if n != 1 else ''}", style=C.muted if n else C.faint)
+        if st.ahead:
+            head.append(f"  ↑{st.ahead} to push", style=C.warn)
+        if st.behind:
+            head.append(f"  ↓{st.behind} to pull", style=C.warn)
+        head.append("\n")
+        head.append(short(st.root), style=C.faint)
+        if st.remote:
+            head.append("  →  " + st.remote.removesuffix(".git").replace("https://", ""), style=C.faint)
+        else:
+            head.append("  →  not on GitHub yet (Alt+R adds the link)", style=C.faint)
+        colors = {"M": C.warn, "A": C.ok, "D": C.error, "R": C.accent, "?": C.ok, "U": C.error}
+        for code, path in st.changes[:200]:
+            mark = code.strip()[:1] or "M"
+            label = {
+                "?": "new",
+                "M": "changed",
+                "A": "added",
+                "D": "deleted",
+                "R": "renamed",
+                "U": "conflict",
+            }.get(mark, code)
+            files.append(f"  {label:<9}", style=colors.get(mark, C.muted))
+            files.append(path + "\n", style=C.text)
+        if not st.changes:
+            files.append(
+                "  Nothing to commit: everything is saved in Git." if st.commits else "  No files yet.",
+                style=C.faint,
+            )
+        self.query_one("#head", Static).update(head)
+        self.query_one("#files", Static).update(files)
+        keys = Text()
+        for key, label in (
+            ("Enter", "commit all"),
+            ("Alt+P", "push"),
+            ("Alt+L", "pull"),
+            ("Alt+R", "GitHub link"),
+            ("Alt+I", ".gitignore"),
+            ("Esc", "close"),
+        ):
+            keys.append(key, style=C.text)
+            keys.append(f" {label}    ", style=C.muted)
+        self.query_one("#keys", Static).update(keys)
+        field.display = True
+        field.focus()
+
+    def show_log(self, text: str, ok: bool = True) -> None:
+        lines = text.strip().splitlines()[-12:]
+        self.query_one("#log", Static).update(Text("\n".join(lines), style=C.muted if ok else C.error))
+
+    # ── actions ──────────────────────────────────────────────────────────────
+
+    def _act(self, job) -> None:
+        if self.busy:
+            return
+        self.busy = True
+        self.show_log("working…")
+
+        async def wrapped() -> None:
+            try:
+                await job()
+            finally:
+                self.busy = False
+                await self._load()
+
+        self.run_worker(wrapped(), group="git-act")
+
+    def action_close(self) -> None:
+        self.dismiss(None)
+
+    def action_init(self) -> None:
+        if self.st is not None and self.st.root is None:
+            from . import git
+
+            async def job() -> None:
+                res = await git.init(self.folder)
+                self.show_log(res.out or "Started a repository.", res.ok)
+
+            self._act(job)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        message = event.value.strip()
+        st = self.st
+        if st is not None and st.root is None:
+            self.action_init()
+            return
+        if not st or not st.root:
+            return
+        if not st.changes:
+            self.show_log("Nothing to commit.")
+            return
+        if not message:
+            self.show_log("Write a short message first: what did you change?", ok=False)
+            return
+        self._commit(message)
+
+    def _commit(self, message: str) -> None:
+        from . import git
+
+        root = self.st.root
+
+        async def job() -> None:
+            res = await git.commit_all(root, message)
+            if git.needs_identity(res):
+                self.show_log("Git needs your name and email once (they go into every commit).", ok=False)
+                self.app.call_later(self._ask_identity, message)
+                return
+            if res.ok:
+                self.query_one(Input).value = ""
+            self.show_log(res.out, res.ok)
+
+        self._act(job)
+
+    def _ask_identity(self, message: str) -> None:
+        def got_name(name: str | None) -> None:
+            if name:
+                self.app.push_screen(
+                    TextPrompt(
+                        "Your email", "The one on your GitHub account, so commits link to you.", ok="save"
+                    ),
+                    lambda email: got_email(name, email),
+                )
+
+        def got_email(name: str, email: str | None) -> None:
+            if not email:
+                return
+            from . import git
+
+            async def job() -> None:
+                res = await git.set_identity(self.st.root, name, email)
+                self.show_log(res.out or "Saved. Committing…", res.ok)
+                if res.ok:
+                    res = await git.commit_all(self.st.root, message)
+                    if res.ok:
+                        self.query_one(Input).value = ""
+                    self.show_log(res.out, res.ok)
+
+            self._act(job)
+
+        self.app.push_screen(
+            TextPrompt("Your name", "Shown on your commits, e.g. Ada Lovelace.", ok="next"), got_name
+        )
+
+    def action_push(self) -> None:
+        st = self.st
+        if not st or not st.root:
+            return
+        if not st.remote:
+            self.action_remote()
+            return
+        from . import git
+
+        async def job() -> None:
+            self.show_log("pushing… (the first time, a GitHub sign-in window may open)")
+            res = await git.push(st.root, st)
+            self.show_log(res.out or "Pushed.", res.ok)
+
+        self._act(job)
+
+    def action_pull(self) -> None:
+        st = self.st
+        if not st or not st.root or not st.remote:
+            return
+        from . import git
+
+        async def job() -> None:
+            res = await git.pull(st.root)
+            self.show_log(res.out, res.ok)
+
+        self._act(job)
+
+    def action_remote(self) -> None:
+        st = self.st
+        if not st or not st.root:
+            return
+
+        def got(url: str | None) -> None:
+            url = github_url(url or "")
+            if not url:
+                return
+            from . import git
+
+            async def job() -> None:
+                res = await git.set_remote(st.root, url, bool(st.remote))
+                self.show_log(res.out or f"Linked to {url}. Alt+P pushes.", res.ok)
+
+            self._act(job)
+
+        self.app.push_screen(
+            TextPrompt(
+                "GitHub repository",
+                "Create an empty repository on github.com first, then paste its address\n"
+                "(https://github.com/you/project, or just you/project).",
+                value=st.remote,
+                ok="link",
+            ),
+            got,
+        )
+
+    def action_ignore(self) -> None:
+        if self.st and self.st.root:
+            ignore = self.st.root / ".gitignore"
+            if not ignore.exists():
+                from . import git
+
+                ignore.write_text(git.GITIGNORE, encoding="utf-8")
+            self.dismiss(ignore)
+
+
+G_SEP = "·"
+
+
+def short(path: Path) -> str:
+    try:
+        return "~/" + path.resolve().relative_to(Path.home().resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def github_url(text: str) -> str:
+    """Accept https://github.com/you/repo, github.com/you/repo, you/repo or a git@ address."""
+    text = text.strip().removesuffix("/")
+    if not text:
+        return ""
+    if text.startswith(("https://", "http://", "git@", "ssh://")):
+        return text if text.startswith(("git@", "ssh://")) or text.endswith(".git") else text + ".git"
+    if text.startswith("github.com/"):
+        return "https://" + text + ".git"
+    if text.count("/") == 1 and " " not in text:
+        return f"https://github.com/{text}.git"
+    return text

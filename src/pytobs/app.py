@@ -30,7 +30,7 @@ from textual.message import Message
 from textual.widgets import Input, Static, TextArea
 from textual.widgets.text_area import Selection
 
-from . import explain, learn, lint, packages, tracebacks
+from . import explain, git, learn, lint, packages, tracebacks
 from .completion.client import CompletionClient
 from .editor import CodeEditor
 from .editor_text import find_all, outline, rename_symbol, word_at
@@ -38,7 +38,7 @@ from .env import Interpreter, find_interpreter, interpreter_version
 from .output import OutputLog
 from .paths import Config, Session, atomic_write, data_dir, new_scratch_path, scratch_dir
 from .runner import Run
-from .screens import ConfirmPrompt, FileTree, FindBar, HelpCard, OutlineScreen, TextPrompt
+from .screens import ConfirmPrompt, FileTree, FindBar, GitScreen, HelpCard, OutlineScreen, TextPrompt
 from .stats import Stats, fmt_duration, level
 from .theme import APP_THEME, C, G
 from .trace_view import Trace, TraceView
@@ -229,6 +229,7 @@ class Pytobs(App[None]):
         Binding("ctrl+o", "outline", "Outline", priority=True),
         Binding("ctrl+f", "find", "Find", priority=True),
         Binding("alt+e", "toggle_files", "Files", priority=True),
+        Binding("alt+g", "git", "Git", priority=True),
         Binding("f1", "help_word", "Explain word", priority=True),
         Binding("f2", "rename_symbol", "Rename", priority=True),
         Binding("f12", "goto_definition", "Go to definition", priority=True),
@@ -281,6 +282,7 @@ class Pytobs(App[None]):
         self._activity: str | None = None  # label shown while a non-script command runs
         self._note: Text | None = None  # result line for the run header (e.g. after an install)
         self._back: list[tuple[Path, tuple[int, int]]] = []  # where F12 jumped from
+        self.git_status: git.Status | None = None  # for the status bar
         self.register_theme(APP_THEME)
         self.theme = "sumi"
 
@@ -352,6 +354,7 @@ class Pytobs(App[None]):
             ("Tab", "after for / if / def: fills the block"),
             ("Ctrl+G", "your progress"),
             ("Ctrl+J", "hide or show this panel"),
+            ("Alt+G", "git: commit, push to GitHub"),
             ("Ctrl+K", "all commands, install packages"),
         ):
             line = Text()
@@ -478,6 +481,7 @@ class Pytobs(App[None]):
             self.schedule_lint(0.1)
             editor.focus()
         self.refresh_chrome()
+        self._debounce("git", 0.5, self.refresh_git)
 
     def _save_session(self) -> None:
         self.session.last_file = str(self.file_path) if self.file_path else None
@@ -548,6 +552,7 @@ class Pytobs(App[None]):
             self.notify(f"Couldn't save: {exc}", severity="error")
             return False
         self.saved_text = text
+        self._debounce("git", 3.0, self.refresh_git)
         self.refresh_chrome()
         return True
 
@@ -710,6 +715,30 @@ class Pytobs(App[None]):
         self.refresh_chrome()
         self._refresh_files()
         self.detect_interpreter()
+
+    # ── git ──────────────────────────────────────────────────────────────────
+
+    def action_git(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        self.save()
+        self.push_screen(GitScreen(self.project_dir()), self._git_closed)
+
+    def _git_closed(self, open_path: Path | None) -> None:
+        if open_path is not None:
+            self.open_file(open_path)
+        self._refresh_files()
+        self.refresh_git()
+
+    def refresh_git(self) -> None:
+        self.run_worker(self._load_git(), exclusive=True, group="git-status")
+
+    @ignore_after_exit
+    async def _load_git(self) -> None:
+        if not git.git_bin():
+            return
+        self.git_status = await git.status(self.project_dir())
+        self._render_status()
 
     # ── files sidebar ────────────────────────────────────────────────────────
 
@@ -1248,6 +1277,13 @@ class Pytobs(App[None]):
             left.append(f"   {label}", style=C.muted)
             if venv:
                 left.append(f" {G.sep} {venv}", style=C.muted)
+        gs = self.git_status
+        if gs is not None and gs.root is not None:
+            left.append(f"   ⎇ {gs.branch or 'main'}", style=C.muted)
+            if gs.changes:
+                left.append(f" {G.dot}{len(gs.changes)}", style=C.warn)
+            if gs.ahead:
+                left.append(f" ↑{gs.ahead}", style=C.accent)
         diag = editor.diagnostics.get(row)
         mid = Text(no_wrap=True, overflow="ellipsis")
         if diag:
@@ -1626,7 +1662,12 @@ class Pytobs(App[None]):
         if mode != "tests":
             self.run_count += 1
         self.current = Run(
-            self.interp.executable, self.file_path, self._on_run_output, self._on_run_exit, argv=argv
+            self.interp.executable,
+            self.file_path,
+            self._on_run_output,
+            self._on_run_exit,
+            argv=argv,
+            columns=max(20, self.output.scrollable_content_region.width - 2),
         )
         stdin = self.query_one("#stdin", Input)
         stdin.value = ""
@@ -1648,7 +1689,7 @@ class Pytobs(App[None]):
             if tracebacks.looks_like_error_start(first):
                 self._stderr_buffer = [text]
                 return
-            self.output.write(text, Style(color=C.error, dim=True))
+            self.output.write(text, Style(color=C.error, dim=True), stream="err")
         else:
             self.output.write(text, "")
 
@@ -1995,6 +2036,7 @@ class Pytobs(App[None]):
         )
         yield SystemCommand("Rename file", "Give this file a new name", self.action_rename_file)
         yield SystemCommand("Files", "Show or hide the files sidebar  (Alt+E)", self.action_toggle_files)
+        yield SystemCommand("Git", "Start a repository, commit, push to GitHub  (Alt+G)", self.action_git)
         yield SystemCommand("Outline", "Functions and classes in this file  (Ctrl+O)", self.action_outline)
         yield SystemCommand("Go to line", "Jump to a line number  (Ctrl+O, then :42)", self.action_goto_line)
         yield SystemCommand("Find and replace", "Search this file  (Ctrl+F)", self.action_find)

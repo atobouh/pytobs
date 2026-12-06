@@ -28,7 +28,9 @@ class Run:
         on_exit: ExitCallback,
         argv: list[str] | None = None,
         cwd: Path | None = None,
+        columns: int = 0,
     ) -> None:
+        self.columns = columns  # width of the output pane, for programs that lay out tables
         self.python = python
         self.script = script
         self.argv = argv or [python, "-u", str(script)]  # any command, e.g. a package install
@@ -48,6 +50,13 @@ class Run:
     async def start(self) -> None:
         env = dict(os.environ)
         env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        # The output pane understands colours: let rich, colorama, click, tqdm... use them.
+        # Python's own tracebacks stay plain so pytobs can read them.
+        env.update(FORCE_COLOR="1", CLICOLOR_FORCE="1", TTY_COMPATIBLE="1", PYTHON_COLORS="0")
+        env.setdefault("TERM", "xterm-256color")
+        if self.columns:
+            env["COLUMNS"] = str(self.columns)
+        env.pop("NO_COLOR", None)
         kwargs: dict[str, object] = {}
         if IS_WINDOWS:
             kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP

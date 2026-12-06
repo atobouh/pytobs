@@ -69,6 +69,7 @@ To remove everything: `pytobs --uninstall` and then `uv tool uninstall pytobs`.
 | **Alt+← / Alt+→** or **Ctrl+PgUp / Ctrl+PgDn** | Previous / next open file · **Alt+1 … Alt+9** jump to one |
 | **Ctrl+W** | Close the file in focus (click × or middle-click a tab too) |
 | **Ctrl+K → Save as / Rename file** | Name or rename the file in focus |
+| **Alt+G** | Git: start a repository (with a Python `.gitignore`), see what changed, write a message and Enter to commit everything · **Alt+P** push · **Alt+L** pull · **Alt+R** link a GitHub repository · **Alt+I** edit `.gitignore`. The status bar shows the branch and how many files changed |
 
 **Moving around**
 
@@ -113,7 +114,9 @@ Files save automatically one second after you stop typing.
 - **Several files open, one in focus.** Every file you open gets a tab along the top; the focused one
   blends into the editor and an accent dot marks unsaved changes. Each tab keeps its own cursor, scroll
   position and undo history, and your open tabs come back the next time you start pytobs.
-- **Live output and input.** `input()` works: type in the box under the output.
+- **Live output and input.** `input()` works: type in the box under the output. Colours and layout from
+  `rich`, `colorama`, `termcolor`, `logging` and `click` show as they would in a terminal: tables, panels,
+  emoji, `\r` counters and live progress bars (`rich.progress`, `tqdm`).
 - **Readable errors.** The exception first, then your line with Python's own markers. Library frames are hidden. Click the location or press Ctrl+E to jump there.
 - **Suggestions as you type** (Jedi, in a separate process so typing never waits), with signature and docs beside the list.
 - **ruff** checks while you pause. A dot in the margin marks the line; the message shows in the status bar when your cursor is on it.
