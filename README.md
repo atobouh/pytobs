@@ -53,6 +53,7 @@ To remove everything: `pytobs --uninstall` and then `uv tool uninstall pytobs`.
 | **F6** | Watch it run: step through your code line by line (← → to step, Esc to finish) |
 | **Ctrl+T** | Run every `test_` function in this file |
 | **F1** | Explain the word under the cursor in plain English (`print`, `.sort`, `for`, your own functions) · on a line with a ruff ● problem: the full message, the spot, and ruff's explanation of the rule (click the ● or the status bar too) |
+| **`name=`** | Inside a call, typing `border_style=` or `box=` lists the values your installed library itself uses there (`"red"`, `box.ROUNDED`, …), default first. Picking `box.ROUNDED` also adds `from rich import box` if it is missing |
 | **Tab** after `for`, `if`, `def`, `class`, `try`, `main`, … | Write the whole block; Tab again jumps to the next blank (Ctrl+K → Snippets lists them all) |
 | **Ctrl+G** | Your progress: streak, runs, coding time, errors you meet most |
 | **Ctrl+E** | Jump to the line that raised the error |

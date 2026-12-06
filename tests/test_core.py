@@ -204,3 +204,18 @@ async def test_rich_colours_reach_the_output_pane(tmp_path: Path) -> None:
     await asyncio.wait_for(done.wait(), 30)
     out = "".join(chunks)
     assert "\x1b[31m" in out or "\x1b[38" in out, repr(out)
+
+
+def test_values_mined_from_installed_rich() -> None:
+    import rich.panel
+
+    from pytobs.completion import values
+
+    items = values.suggest("box", "fit", rich.panel.__file__, "", "ROUNDED", None)
+    assert items[0]["name"] == "box.ROUNDED" and items[0]["import"] == "from rich import box"
+    assert "box.DOUBLE" in [i["name"] for i in items]
+    styles = [i["name"] for i in values.suggest("border_style", "fit", rich.panel.__file__, "", None, None)]
+    assert '"red"' in styles
+    assert values.literal_values("Literal['left', 'center']") == ['"left"', '"center"']
+    assert values.has_import("from rich import box, print\n", "from rich import box")
+    assert not values.has_import("import rich\n", "from rich import box")

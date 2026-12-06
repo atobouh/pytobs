@@ -582,3 +582,38 @@ async def test_bring_back_a_committed_version(tmp_path: Path, monkeypatch: pytes
         assert app.editor.text == "hp = 10\n"
         await pilot.press("ctrl+z")
         assert app.editor.text == "oops\n"
+
+
+async def test_value_suggestions_from_the_library(tmp_path: Path) -> None:
+    script = tmp_path / "v.py"
+    script.write_text('from rich.panel import Panel\n\nPanel.fit("hi")\n')
+    app = Pytobs(path=script, python=sys.executable)
+    async with app.run_test(size=(120, 30)) as pilot:
+        for _ in range(200):
+            await pilot.pause(0.05)
+            if app.completion.alive and app.completion.python:
+                break
+        app.editor.move_cursor((2, 14))
+        await _type(pilot, ", box=")
+        for _ in range(200):
+            await pilot.pause(0.05)
+            if app._comp_view:
+                break
+        names = [i["name"] for i in app._comp_view]
+        assert names[0] == "box.ROUNDED"  # the default, written the way your file needs it
+        await _type(pilot, "hea")
+        assert app._comp_view[0]["name"].startswith("box.HEAVY")
+        await pilot.press("tab")
+        assert app.editor.text.startswith("from rich.panel import Panel\nfrom rich import box\n")
+        assert 'Panel.fit("hi", box=box.HEAVY' in app.editor.text
+        await _type(pilot, ", border_style=")
+        await pilot.press("quotation_mark")
+        for _ in range(200):
+            await pilot.pause(0.05)
+            if app._comp_view:
+                break
+        await _type(pilot, "re")
+        assert app._comp_view[0]["name"] == '"red"'
+        await pilot.press("enter")
+        assert 'border_style="red")' in app.editor.text
+        assert app.editor.text.count("from rich import box") == 1

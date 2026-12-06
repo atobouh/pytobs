@@ -11,10 +11,13 @@ Protocol: one JSON object per line on stdin, one JSON reply per line on stdout.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import Any
 
 import jedi
+
+from pytobs.completion import values
 
 KIND = {
     "function": "ƒ",
@@ -91,6 +94,42 @@ def _params(sig: Any) -> list[str]:
 
 def _compact(sig: Any) -> str:
     return f"{sig.name}({', '.join(_params(sig))})"
+
+
+KW_RE = re.compile(r"(?<![=!<>])\b([A-Za-z_]\w*)\s*=\s*([\"']?)([\w. ]*)$")
+
+
+def _values(msg: dict[str, Any]) -> Any:
+    """`border_style=` inside a call: values the installed library itself passes there."""
+    before = msg["source"].split("\n")[msg["line"] - 1][: msg["col"]]
+    m = KW_RE.search(before)
+    if not m:
+        return None
+    kw = m.group(1)
+    sigs = _script(msg).get_signatures(msg["line"], msg["col"])
+    if not sigs:
+        return None
+    sig = sigs[0]
+    param = next((p for p in sig.params if p.name == kw), None)
+    if param is None:
+        return None
+    desc = param.description.removeprefix("param ").removeprefix(kw)
+    default = None
+    annotation = ""
+    if "=" in desc:
+        desc, default = desc.split("=", 1)
+    if ":" in desc:
+        annotation = desc.split(":", 1)[1].strip()
+    try:
+        doc = values.param_doc(sig.docstring(raw=True), kw)
+        if not doc:  # Panel.fit documents nothing; Panel itself does
+            doc = values.param_doc(sig.parent().docstring(raw=True), kw)
+    except Exception:
+        doc = ""
+    path = str(sig.module_path) if sig.module_path else None
+    items = values.suggest(kw, sig.name, path, annotation, default and default.strip(), msg.get("cache"))
+    typed = len(m.group(2)) + len(m.group(3))
+    return {"kw": kw, "func": sig.name, "doc": doc, "annotation": annotation, "typed": typed, "items": items}
 
 
 def handle(msg: dict[str, Any]) -> Any:
@@ -176,6 +215,8 @@ def handle(msg: dict[str, Any]) -> Any:
             "path": str(d.module_path) if d.module_path else None,
             "builtin": d.in_builtin_module(),
         }
+    if op == "values":
+        return _values(msg)
     if op == "warm":
         script = _script({"source": msg.get("source", "import os, json, pathlib\n"), "path": msg.get("path")})
         script.complete(1, 0)

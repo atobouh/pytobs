@@ -48,6 +48,7 @@ from .screens import (
     OutlineScreen,
     TextPrompt,
 )
+from .completion.values import has_import
 from .stats import Stats, fmt_duration, level
 from .theme import APP_THEME, C, G
 from .trace_view import Trace, TraceView
@@ -68,6 +69,9 @@ SKIP_DIRS = {
     "dist",
     "build",
 }
+
+# `name=` inside a call, maybe with a value started: `border_style="re`
+VALUE_RE = re.compile(r"(?<![=!<>\w])([A-Za-z_]\w*)\s*=\s*([\"']?[\w. ]*)$")
 
 
 TRAILING_BLANKS = re.compile(r"\n(?:[ \t]*\n)+[ \t]*\Z")
@@ -279,6 +283,7 @@ class Pytobs(App[None]):
         self._comp_view: list[dict] = []
         self._comp_sel = 0
         self._comp_start: tuple[int, int] | None = None
+        self._values: dict | None = None  # set while the menu offers values for `name=`
         self._doc_gen = 0
         self._debouncers: dict[str, Timer] = {}
         self._layout_forced: str | None = None
@@ -1411,6 +1416,13 @@ class Pytobs(App[None]):
         elif char == ")":
             self.query_one("#sig").remove_class("show")
         word, _ = self.editor.current_word()
+        if self._values is not None and char not in ",)":
+            self._filter_completion()
+            return
+        if char == "=" or (char in "\"'" and VALUE_RE.search(self._line_before())):
+            if VALUE_RE.search(self._line_before()):
+                self._debounce("complete", 0.05, self.request_values)
+                return
         if char == ".":
             self.request_completion()
         elif char.isalnum() or char == "_":
@@ -1458,7 +1470,47 @@ class Pytobs(App[None]):
             except OSError:
                 pass
 
+    def _line_before(self) -> str:
+        row, col = self.editor.cursor_location
+        return self.editor.document.get_line(row)[:col]
+
+    def _value_typed(self) -> tuple[str, tuple[int, int]] | None:
+        """What's typed after `name=` (quote included) and where it starts."""
+        m = VALUE_RE.search(self._line_before())
+        if not m:
+            return None
+        row, col = self.editor.cursor_location
+        return m.group(2), (row, col - len(m.group(2)))
+
+    def request_values(self) -> None:
+        """`border_style=`: offer the values the installed library itself uses there."""
+        self._comp_gen += 1
+        row, col = self.editor.cursor_location
+        self._fetch_values(self._comp_gen, self.editor.text, row + 1, col)
+
+    @work(group="complete")
+    @ignore_after_exit
+    async def _fetch_values(self, gen: int, source: str, line: int, col: int) -> None:
+        info = await self.completion.request(
+            "values",
+            source=source,
+            line=line,
+            col=col,
+            path=str(self.file_path),
+            cache=str(data_dir() / "values"),
+            timeout=15,
+        )
+        if gen != self._comp_gen:
+            return
+        if not info or not info.get("items"):
+            self.hide_completion()
+            return
+        self._values = info
+        self._comp_items = info["items"]
+        self._filter_completion()
+
     def request_completion(self) -> None:
+        self._values = None
         self._comp_gen += 1
         gen = self._comp_gen
         editor = self.editor
@@ -1484,6 +1536,23 @@ class Pytobs(App[None]):
         self._filter_completion()
 
     def _filter_completion(self) -> None:
+        if self._values is not None:
+            typed = self._value_typed()
+            if typed is None:
+                self.hide_completion()
+                return
+            key = typed[0].strip("\"'").lower()
+            names = [(i, i["name"].strip("\"'").lower()) for i in self._comp_items]
+            view = [i for i, n in names if n.startswith(key) or n.rsplit(".", 1)[-1].startswith(key)]
+            view += [i for i, n in names if key in n and i not in view]
+            self._comp_view = view[:100]
+            self._comp_sel = 0
+            if self._comp_view:
+                self._render_menu()
+                self._debounce("doc", 0.05, self.request_doc)
+            else:
+                self.hide_completion()
+            return
         word, start = self.editor.current_word()
         if self._comp_start != start:
             self._comp_start = start
@@ -1531,7 +1600,8 @@ class Pytobs(App[None]):
     def _position_popup(self, width: int, height: int) -> None:
         editor = self.editor
         cursor = editor.cursor_screen_offset
-        word, _ = editor.current_word()
+        typed = self._value_typed() if self._values is not None else None
+        word = typed[0] if typed else editor.current_word()[0]
         x = max(0, cursor.x - len(word) - 1)
         y = cursor.y + 1
         if y + height >= self.size.height - 1:
@@ -1543,7 +1613,25 @@ class Pytobs(App[None]):
         if not self._comp_view:
             return
         self._doc_gen += 1
+        if self._values is not None:
+            self._show_value_doc()
+            return
         self._fetch_doc(self._doc_gen, self._comp_view[self._comp_sel]["name"])
+
+    def _show_value_doc(self) -> None:
+        info = self._values or {}
+        item = self._comp_view[self._comp_sel]
+        t = Text()
+        t.append(f"{info.get('func', '')}(… {info.get('kw', '')}=", style=C.callable)
+        t.append(item["name"], style=Style(color=C.text, bold=True))
+        t.append(")\n", style=C.callable)
+        t.append(item.get("note", ""), style=C.muted)
+        if item.get("import"):
+            t.append("\nadds ", style=C.muted)
+            t.append(item["import"], style=C.accent)
+        if info.get("doc"):
+            t.append("\n\n" + info["doc"], style=C.muted)
+        self._place_doc(t)
 
     @work(group="doc")
     @ignore_after_exit
@@ -1563,6 +1651,10 @@ class Pytobs(App[None]):
                 t.append("\n")
             t.append(info["doc"], style=C.muted)
         t.rstrip()
+        self._place_doc(t)
+
+    def _place_doc(self, t: Text) -> None:
+        doc = self.query_one("#doc", Static)
         popup = self.query_one("#popup")
         menu_width = self.query_one("#menu").size.width
         room = self.size.width - int(popup.styles.offset.x.value) - menu_width - 6
@@ -1578,15 +1670,42 @@ class Pytobs(App[None]):
         if not self._comp_view:
             self.hide_completion()
             return
-        name = self._comp_view[self._comp_sel]["name"]
+        item = self._comp_view[self._comp_sel]
+        name = item["name"]
         editor = self.editor
+        if self._values is not None and (typed := self._value_typed()):
+            start = typed[1]
+            end = editor.cursor_location
+            line = editor.document.get_line(end[0])
+            if name[:1] in "\"'" and line[end[1] : end[1] + 1] == name[0]:
+                end = (end[0], end[1] + 1)  # swallow the auto-closed quote
+            editor.replace(name, start, end)
+            editor.move_cursor((start[0], start[1] + len(name)))
+            self.hide_completion()
+            if item.get("import"):
+                self._add_import(item["import"])
+            return
         _, start = editor.current_word()
         end = editor.cursor_location
         editor.replace(name, start, end)
         editor.move_cursor((start[0], start[1] + len(name)))
         self.hide_completion()
 
+    def _add_import(self, stmt: str) -> None:
+        """Put `from rich import box` with the other imports, unless it's already there."""
+        editor = self.editor
+        if has_import(editor.text, stmt):
+            return
+        lines = editor.text.split("\n")
+        at = 0
+        for i, line in enumerate(lines):
+            if line.startswith(("import ", "from ")):
+                at = i + 1
+        editor.insert(stmt + "\n", (at, 0))
+        self.notify(f"added {stmt}", timeout=2)
+
     def hide_completion(self) -> None:
+        self._values = None
         self._comp_gen += 1
         self._comp_items = []
         self._comp_view = []
