@@ -302,6 +302,10 @@ class CodeEditor(TextArea):
             self._apply_folds()
 
     def _watch_selection(self, previous_selection: Selection, selection: Selection) -> None:
+        if self.folds:
+            # Textual caches drawn lines by screen row and assumes screen row == file line.
+            # Below a fold they differ, so a moved cursor would never be redrawn.
+            self._line_cache.clear()
         if self.folds and not self._skipping:
             row = selection.end[0]
             opened = [h for h, e in self.folds.items() if h < row <= e]

@@ -617,3 +617,24 @@ async def test_value_suggestions_from_the_library(tmp_path: Path) -> None:
         await pilot.press("enter")
         assert 'border_style="red")' in app.editor.text
         assert app.editor.text.count("from rich import box") == 1
+
+
+async def test_cursor_is_drawn_below_a_fold(tmp_path: Path) -> None:
+    body = "".join(f"    def m{i}(self):\n        pass\n" for i in range(7))
+    script = tmp_path / "c.py"
+    script.write_text("class Creature:\n" + body + "\n#Mages\nclass Mage(Creature):\n    pass\n")
+    app = Pytobs(path=script, python=sys.executable)
+    async with app.run_test(size=(100, 30)) as pilot:
+        ed = app.editor
+        await pilot.click(ed, offset=(0, 0))  # fold Creature
+        assert ed.folds
+        cursor_style = ed._theme.cursor_style
+
+        def cursor_drawn_on(y: int) -> bool:
+            return any(seg.style and seg.style.bgcolor == cursor_style.bgcolor for seg in ed.render_line(y))
+
+        for y in (2, 3, 2, 3):  # click back and forth under the fold
+            await pilot.click(ed, offset=(10, y))
+            await pilot.pause()
+            assert cursor_drawn_on(y)
+            assert not cursor_drawn_on(5 - y)
