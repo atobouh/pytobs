@@ -187,3 +187,20 @@ def test_github_url_forms() -> None:
     assert github_url("github.com/you/project") == "https://github.com/you/project.git"
     assert github_url("https://github.com/you/project/") == "https://github.com/you/project.git"
     assert github_url("git@github.com:you/project.git") == "git@github.com:you/project.git"
+
+
+async def test_rich_colours_reach_the_output_pane(tmp_path: Path) -> None:
+    """On Windows rich would take its old-console path through the pipe and drop colours."""
+    import asyncio
+
+    from pytobs.runner import Run
+
+    script = tmp_path / "colour.py"
+    script.write_text('from rich import print\nprint("[red]red[/red]")\n')
+    chunks: list[str] = []
+    done = asyncio.Event()
+    run = Run(sys.executable, script, lambda text, _: chunks.append(text), lambda *_: done.set(), columns=40)
+    await run.start()
+    await asyncio.wait_for(done.wait(), 30)
+    out = "".join(chunks)
+    assert "\x1b[31m" in out or "\x1b[38" in out, repr(out)

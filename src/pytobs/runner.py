@@ -54,6 +54,9 @@ class Run:
         # Python's own tracebacks stay plain so pytobs can read them.
         env.update(FORCE_COLOR="1", CLICOLOR_FORCE="1", TTY_COMPATIBLE="1", PYTHON_COLORS="0")
         env.setdefault("TERM", "xterm-256color")
+        env.setdefault("COLORTERM", "truecolor")
+        hook = str(Path(__file__).parent / "helpers" / "colorhook")  # see sitecustomize.py there
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (hook, env.get("PYTHONPATH", "")) if p)
         if self.columns:
             env["COLUMNS"] = str(self.columns)
         env.pop("NO_COLOR", None)
