@@ -70,6 +70,10 @@ SKIP_DIRS = {
     "build",
 }
 
+DEBUG_LOG = Path(os.environ["PYTOBS_DEBUG"]) if os.environ.get("PYTOBS_DEBUG") else None
+if DEBUG_LOG is not None and DEBUG_LOG.name in ("1", "true", "yes"):
+    DEBUG_LOG = Path.home() / "pytobs-debug.txt"
+
 # `name=` inside a call, maybe with a value started: `border_style="re`
 VALUE_RE = re.compile(r"(?<![=!<>\w])([A-Za-z_]\w*)\s*=\s*([\"']?[\w. ]*)$")
 
@@ -327,6 +331,43 @@ class Pytobs(App[None]):
     @property
     def output(self) -> OutputLog:
         return self.query_one(OutputLog)
+
+    async def on_event(self, event: events.Event) -> None:
+        if DEBUG_LOG is not None and isinstance(
+            event,
+            (
+                events.Key,
+                events.MouseDown,
+                events.MouseUp,
+                events.Click,
+                events.MouseScrollDown,
+                events.MouseScrollUp,
+            ),
+        ):
+            self._debug_event(event)
+        await super().on_event(event)
+
+    def _debug_event(self, event: events.Event) -> None:
+        """PYTOBS_DEBUG=1: record what the terminal sends, to find bugs only one machine has."""
+        try:
+            ed = self.editor
+            what = getattr(event, "key", "") or (
+                f"x={event.screen_x} y={event.screen_y} button={event.button}"  # type: ignore[attr-defined]
+            )
+            line = (
+                f"{time.strftime('%H:%M:%S')} {type(event).__name__} {what} | cursor={ed.cursor_location}"
+                f" sel={ed.selection} folds={ed.folds} scroll={ed.scroll_offset} focus={self.focused}"
+                f" selecting={ed._selecting} blink={ed._cursor_visible} screen={type(self.screen).__name__}"
+                f" height={ed.wrapped_document.height}\n"
+            )
+            with open(DEBUG_LOG, "a", encoding="utf-8") as fh:
+                fh.write(line)
+        except Exception as exc:  # never let the recorder break the editor
+            try:
+                with open(DEBUG_LOG, "a", encoding="utf-8") as fh:
+                    fh.write(f"recorder error {exc!r}\n")
+            except OSError:
+                pass
 
     def on_mount(self) -> None:
         wanted = self.file_path
