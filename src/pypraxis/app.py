@@ -1398,7 +1398,10 @@ class Pypraxis(App[None]):
         else:
             t.append("output", style=C.muted)
             t.append("   ^R to run", style=C.faint)
-        head = self.query_one("#runhead", Static)
+        try:
+            head = self.query_one("#runhead", Static)
+        except NoMatches:  # a spinner or flash tick arriving while the app shuts down
+            return
         head.update(t)
         # a short flash of green or red when a run ends, fading back
         age = time.monotonic() - self._flash_at
@@ -2608,7 +2611,20 @@ class Pypraxis(App[None]):
         timer = self._debouncers.pop(name, None)
         if timer:
             timer.stop()
-        self._debouncers[name] = self.set_timer(delay, callback)
+        self._debouncers[name] = self.set_timer(delay, self._quiet(callback))
+
+    def _quiet(self, callback):
+        """A timer callback that does nothing once the widgets are gone (the app is closing)."""
+
+        def run():
+            try:
+                return callback()
+            except NoMatches:
+                if self.is_running and self.screen_stack and self.screen_stack[0].is_attached:
+                    raise
+                return None
+
+        return run
 
 
 class ProgressScreen(ModalScreen[None]):
