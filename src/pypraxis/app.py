@@ -1,4 +1,4 @@
-"""pytobs: write, run, fix."""
+"""pypraxis: write, run, fix."""
 
 from __future__ import annotations
 
@@ -70,9 +70,9 @@ SKIP_DIRS = {
     "build",
 }
 
-DEBUG_LOG = Path(os.environ["PYTOBS_DEBUG"]) if os.environ.get("PYTOBS_DEBUG") else None
+DEBUG_LOG = Path(os.environ["PYPRAXIS_DEBUG"]) if os.environ.get("PYPRAXIS_DEBUG") else None
 if DEBUG_LOG is not None and DEBUG_LOG.name in ("1", "true", "yes"):
-    DEBUG_LOG = Path.home() / "pytobs-debug.txt"
+    DEBUG_LOG = Path.home() / "pypraxis-debug.txt"
 
 # `name=` inside a call, maybe with a value started: `border_style="re`
 VALUE_RE = re.compile(r"(?<![=!<>\w])([A-Za-z_]\w*)\s*=\s*([\"']?[\w. ]*)$")
@@ -102,7 +102,7 @@ class FileProvider(Provider):
     def _files(self) -> list[Path]:
         roots = [Path.cwd()]
         app = self.app
-        if isinstance(app, Pytobs) and app.file_path:
+        if isinstance(app, Pypraxis) and app.file_path:
             roots.insert(0, app.file_path.parent)
         roots.append(scratch_dir())
         seen: dict[str, Path] = {}
@@ -132,7 +132,7 @@ class FileProvider(Provider):
 
     async def discover(self) -> Hits:
         app = self.app
-        if isinstance(app, Pytobs):
+        if isinstance(app, Pypraxis):
             for tab in app.tabs:
                 yield DiscoveryHit(f"{self._label(tab.path)}   open", partial(self._open, tab.path))
         for p in self._cache[:40]:
@@ -148,7 +148,7 @@ class FileProvider(Provider):
 
     def _open(self, p: Path) -> None:
         app = self.app
-        if isinstance(app, Pytobs):
+        if isinstance(app, Pypraxis):
             app.open_file(p)
 
 
@@ -229,8 +229,8 @@ Screen.stacked FileTree {{ width: 1fr; height: 8; }}
 """
 
 
-class Pytobs(App[None]):
-    TITLE = "pytobs"
+class Pypraxis(App[None]):
+    TITLE = "pypraxis"
     CSS = CSS
     COMMAND_PALETTE_BINDING = "ctrl+k"
     BINDINGS = [
@@ -348,7 +348,7 @@ class Pytobs(App[None]):
         await super().on_event(event)
 
     def _debug_event(self, event: events.Event) -> None:
-        """PYTOBS_DEBUG=1: record what the terminal sends, to find bugs only one machine has."""
+        """PYPRAXIS_DEBUG=1: record what the terminal sends, to find bugs only one machine has."""
         try:
             ed = self.editor
             what = getattr(event, "key", "") or (
@@ -2437,7 +2437,7 @@ class Pytobs(App[None]):
 
         line(("Installing packages", C.text))
         line(("", ""))
-        line(("From pytobs", C.accent))
+        line(("From pypraxis", C.accent))
         line(("  Ctrl+K", C.text), ("  then  ", C.muted), ("Install a package", C.text))
         line(("  type a name like ", C.muted), ("requests", C.text), (" and press Enter", C.muted))
         line(("", ""))
@@ -2451,7 +2451,7 @@ class Pytobs(App[None]):
             (".venv", C.text),
             (" next to your files.", C.muted),
         )
-        line(("pytobs uses that .venv automatically: see the status bar.", C.muted))
+        line(("pypraxis uses that .venv automatically: see the status bar.", C.muted))
         self._note = None
         self._render_runhead()
 

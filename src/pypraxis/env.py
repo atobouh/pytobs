@@ -74,10 +74,10 @@ def find_interpreter(file: Path | None, override: str | None = None) -> Interpre
         if found and not _is_store_stub(found):
             return Interpreter(found, "PATH")
 
-    # Last resort: the interpreter pytobs itself runs on.
+    # Last resort: the interpreter pypraxis itself runs on.
     import sys
 
-    return Interpreter(sys.executable, "pytobs")
+    return Interpreter(sys.executable, "pypraxis")
 
 
 def interpreter_version(exe: str) -> str | None:

@@ -1,4 +1,4 @@
-"""pytobs step recorder for "Watch it run". Runs inside the user's own Python, so it uses only
+"""pypraxis step recorder for "Watch it run". Runs inside the user's own Python, so it uses only
 the standard library and syntax that works on Python 3.8+.
 
 usage: python -u trace_runner.py TRACE.json SCRIPT.py

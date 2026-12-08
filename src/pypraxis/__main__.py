@@ -1,4 +1,4 @@
-"""Command line entry point: `pytobs [file.py]`."""
+"""Command line entry point: `pypraxis [file.py]`."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from . import __version__
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        prog="pytobs",
+        prog="pypraxis",
         description="A quiet, fast Python editor for the terminal. Write, Ctrl+R to run, fix.",
     )
     parser.add_argument("file", nargs="?", help="file to open (created if missing)")
@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> None:
         help="Windows: install the font, Windows Terminal profile and Explorer menu",
     )
     parser.add_argument("--uninstall", action="store_true", help="Windows: remove what --setup added")
-    parser.add_argument("--version", action="version", version=f"pytobs {__version__}")
+    parser.add_argument("--version", action="version", version=f"pypraxis {__version__}")
     args = parser.parse_args(argv)
 
     if args.setup or args.uninstall:
@@ -30,7 +30,10 @@ def main(argv: list[str] | None = None) -> None:
 
         sys.exit(winsetup.uninstall() if args.uninstall else winsetup.setup())
 
-    from .app import Pytobs
+    from .app import Pypraxis
+    from .paths import migrate_from_pytobs
+
+    migrate_from_pytobs()
 
     path = Path(args.file) if args.file else None
     if path is not None and path.is_dir():
@@ -38,7 +41,7 @@ def main(argv: list[str] | None = None) -> None:
 
         os.chdir(path)
         path = None
-    Pytobs(path=path, python=args.python).run()
+    Pypraxis(path=path, python=args.python).run()
 
 
 if __name__ == "__main__":

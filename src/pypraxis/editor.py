@@ -172,7 +172,7 @@ class CodeEditor(TextArea):
         for i, (row, start, end) in enumerate(self.matches):
             if lo <= row < hi:
                 text = self.document[row]
-                name = "pytobs.match.current" if i == self.match_index else "pytobs.match"
+                name = "pypraxis.match.current" if i == self.match_index else "pypraxis.match"
                 b0, b1 = len(text[:start].encode()), len(text[:end].encode())
                 highlights[row].append((b0, b1, name))
         if not self._highlight_query:
@@ -190,7 +190,7 @@ class CodeEditor(TextArea):
                     highlights[er].append((0, ec, name))
         # find results paint over syntax colours
         for row in highlights:
-            highlights[row].sort(key=lambda h: h[2].startswith("pytobs."))
+            highlights[row].sort(key=lambda h: h[2].startswith("pypraxis."))
 
     def watch_scroll_y(self, old: float, new: float) -> None:
         super().watch_scroll_y(old, new)

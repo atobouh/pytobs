@@ -31,4 +31,4 @@ jobs:
         run: |
           uv build --wheel --out-dir dist
           uv tool install --python ${{ matrix.python }} dist/*.whl
-          pytobs --version
+          pypraxis --version

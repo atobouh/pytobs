@@ -1,4 +1,4 @@
-# pytobs
+# pypraxis
 
 A quiet, fast Python editor for the terminal. Write a script, press **Ctrl+R**, read the output, fix it.
 
@@ -12,25 +12,25 @@ Open **PowerShell** and paste:
 irm https://raw.githubusercontent.com/atobouh/pytobs/main/install.ps1 | iex
 ```
 
-That installs [uv](https://docs.astral.sh/uv/) if you don't have it, installs pytobs, and runs `pytobs --setup`. Setup adds:
+That installs [uv](https://docs.astral.sh/uv/) if you don't have it, installs pypraxis, and runs `pypraxis --setup`. Setup adds:
 
-- **Geist Mono**, the font pytobs is designed around (per-user, no admin needed)
-- a **pytobs** profile in Windows Terminal with the Sumi colours, padding and font
-- **Edit with pytobs** on the right-click menu for `.py` files
-- a **pytobs** entry in the Start menu
+- **Geist Mono**, the font pypraxis is designed around (per-user, no admin needed)
+- a **pypraxis** profile in Windows Terminal with the Sumi colours, padding and font
+- **Edit with pypraxis** on the right-click menu for `.py` files
+- a **pypraxis** entry in the Start menu
 
-After that, `pytobs` works from any terminal:
+After that, `pypraxis` works from any terminal:
 
 ```powershell
-pytobs                # reopen your last file, or start a scratch file
-pytobs hello.py       # open (or create) a file
-pytobs .              # open in this folder; Alt+E shows its files
+pypraxis                # reopen your last file, or start a scratch file
+pypraxis hello.py       # open (or create) a file
+pypraxis .              # open in this folder; Alt+E shows its files
 ```
 
 Until this work is merged into `main`, install from its branch:
 
 ```powershell
-$env:PYTOBS_REF = "claude/tender-cerf-wakv7x"
+$env:PYPRAXIS_REF = "claude/tender-cerf-wakv7x"
 irm https://raw.githubusercontent.com/atobouh/pytobs/claude/tender-cerf-wakv7x/install.ps1 | iex
 ```
 
@@ -38,10 +38,10 @@ Manual install, if you prefer:
 
 ```powershell
 uv tool install --compile-bytecode git+https://github.com/atobouh/pytobs
-pytobs --setup
+pypraxis --setup
 ```
 
-To remove everything: `pytobs --uninstall` and then `uv tool uninstall pytobs`.
+To remove everything: `pypraxis --uninstall` and then `uv tool uninstall pypraxis`.
 
 ## Keys
 
@@ -115,7 +115,7 @@ Files save automatically one second after you stop typing.
 - **Runs your code in its own process** with your project's Python: the nearest `.venv`, then the `py` launcher, then `python` on PATH. The interpreter is shown in the status bar.
 - **Several files open, one in focus.** Every file you open gets a tab along the top; the focused one
   blends into the editor and an accent dot marks unsaved changes. Each tab keeps its own cursor, scroll
-  position and undo history, and your open tabs come back the next time you start pytobs.
+  position and undo history, and your open tabs come back the next time you start pypraxis.
 - **Live output and input.** `input()` works: type in the box under the output. Colours and layout from
   `rich`, `colorama`, `termcolor`, `logging` and `click` show as they would in a terminal: tables, panels,
   emoji, `\r` counters and live progress bars (`rich.progress`, `tqdm`).
@@ -142,7 +142,7 @@ All four are plain, deterministic Python: no AI, no internet, the same input alw
 
 ## Packages
 
-**Ctrl+K → Install a package**, type a name like `requests`, press Enter. pytobs creates a `.venv` in your
+**Ctrl+K → Install a package**, type a name like `requests`, press Enter. pypraxis creates a `.venv` in your
 project folder the first time and installs into it; the status bar switches to it and suggestions include
 the new package. **Ctrl+K → How to install packages** shows the steps again, including the PowerShell way:
 
@@ -154,7 +154,7 @@ uv pip install requests
 
 ## Settings
 
-Optional. Create `%APPDATA%\pytobs\config.toml` (or `~/.config/pytobs/config.toml`):
+Optional. Create `%APPDATA%\pypraxis\config.toml` (or `~/.config/pypraxis/config.toml`):
 
 ```toml
 python = "C:/path/to/python.exe"   # force an interpreter
@@ -162,7 +162,7 @@ format_on_save = false
 autosave = true
 ```
 
-Scratch files live in `%LOCALAPPDATA%\pytobs\scratch`.
+Scratch files live in `%LOCALAPPDATA%\pypraxis\scratch`.
 
 ## Develop
 
@@ -173,4 +173,4 @@ pytest
 
 Design notes and benchmarks: `docs/PROPOSAL.md`, `docs/visual/index.html`, `research/`.
 
-Geist Mono is © The Geist Project Authors, under the SIL Open Font License (`src/pytobs/assets/fonts/OFL.txt`).
+Geist Mono is © The Geist Project Authors, under the SIL Open Font License (`src/pypraxis/assets/fonts/OFL.txt`).

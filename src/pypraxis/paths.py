@@ -1,9 +1,10 @@
-"""Where pytobs keeps config, session state and scratch files."""
+"""Where pypraxis keeps config, session state and scratch files."""
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import time
 from dataclasses import dataclass, field
@@ -17,7 +18,23 @@ def data_dir() -> Path:
         root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     else:
         root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return root / "pytobs"
+    return root / "pypraxis"
+
+
+def _old(path: Path) -> Path:
+    """Where the same thing lived when the app was called pytobs."""
+    return path.parent / "pytobs" if path.name == "pypraxis" else path
+
+
+def migrate_from_pytobs() -> None:
+    """Copy settings, session and progress from the old pytobs folders, once."""
+    for new in (data_dir(), config_path().parent):
+        old = _old(new)
+        if old.is_dir() and not new.exists():
+            try:
+                shutil.copytree(old, new, ignore=shutil.ignore_patterns("values", "*.pytobs-tmp"))
+            except OSError:
+                pass
 
 
 def config_path() -> Path:
@@ -25,7 +42,7 @@ def config_path() -> Path:
         root = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     else:
         root = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    return root / "pytobs" / "config.toml"
+    return root / "pypraxis" / "config.toml"
 
 
 def scratch_dir() -> Path:
@@ -41,7 +58,7 @@ def new_scratch_path() -> Path:
 
 def atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".pytobs-tmp")
+    tmp = path.with_name(path.name + ".pypraxis-tmp")
     with open(tmp, "w", encoding="utf-8", newline="") as f:
         f.write(text)
     os.replace(tmp, path)

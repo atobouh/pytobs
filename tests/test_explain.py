@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pytobs import explain, tracebacks
+from pypraxis import explain, tracebacks
 
 CASES = {
     "builtin_arg_count": (

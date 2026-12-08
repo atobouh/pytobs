@@ -51,7 +51,7 @@ class Run:
         env = dict(os.environ)
         env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         # The output pane understands colours: let rich, colorama, click, tqdm... use them.
-        # Python's own tracebacks stay plain so pytobs can read them.
+        # Python's own tracebacks stay plain so pypraxis can read them.
         env.update(FORCE_COLOR="1", CLICOLOR_FORCE="1", TTY_COMPATIBLE="1", PYTHON_COLORS="0")
         env.setdefault("TERM", "xterm-256color")
         env.setdefault("COLORTERM", "truecolor")

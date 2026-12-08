@@ -280,7 +280,7 @@ class FileTree(DirectoryTree):
         return [
             p
             for p in paths
-            if not p.name.startswith(".") and p.name not in SKIP_NAMES and not p.name.endswith(".pytobs-tmp")
+            if not p.name.startswith(".") and p.name not in SKIP_NAMES and not p.name.endswith(".pypraxis-tmp")
         ]
 
     def selected_path(self) -> Path:
@@ -356,7 +356,7 @@ class GitScreen(ModalScreen["Path | None"]):
         head.append("Git", style=Style(color=C.text, bold=True))
         head.append("\n\nGit isn't installed on this computer. In PowerShell:\n\n", style=C.muted)
         head.append("  winget install Git.Git\n\n", style=C.callable)
-        head.append("then close and reopen pytobs.", style=C.muted)
+        head.append("then close and reopen pypraxis.", style=C.muted)
         self.query_one("#head", Static).update(head)
         self.query_one("#keys", Static).update(Text("Esc close", style=C.faint))
 

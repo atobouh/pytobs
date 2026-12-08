@@ -7,7 +7,7 @@ import pytest
 
 from textual.widgets import Input
 
-from pytobs.app import Pytobs
+from pypraxis.app import Pypraxis
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +25,7 @@ async def _type(pilot, text: str) -> None:
 
 
 async def test_auto_indent_and_pairs(tmp_path: Path) -> None:
-    app = Pytobs(path=tmp_path / "a.py", python=sys.executable)
+    app = Pypraxis(path=tmp_path / "a.py", python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await _type(pilot, "def f(x):\nreturn [x")
         assert app.editor.text == "def f(x):\n    return [x]"
@@ -37,7 +37,7 @@ async def test_auto_indent_and_pairs(tmp_path: Path) -> None:
 
 
 async def test_smart_backspace_and_comment(tmp_path: Path) -> None:
-    app = Pytobs(path=tmp_path / "a.py", python=sys.executable)
+    app = Pypraxis(path=tmp_path / "a.py", python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await _type(pilot, "if True:\n")
         assert app.editor.text == "if True:\n    "
@@ -53,7 +53,7 @@ async def test_smart_backspace_and_comment(tmp_path: Path) -> None:
 async def test_run_error_and_jump(tmp_path: Path) -> None:
     script = tmp_path / "people.py"
     script.write_text('people = [{"name": "Ada"}]\nfor p in people:\n    print(p["agee"])\n')
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("ctrl+r")
         for _ in range(100):
@@ -70,7 +70,7 @@ async def test_run_error_and_jump(tmp_path: Path) -> None:
 
 async def test_autosave_on_run(tmp_path: Path) -> None:
     script = tmp_path / "s.py"
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await _type(pilot, 'print("hi")')
         await pilot.press("ctrl+r")
@@ -93,7 +93,7 @@ async def _wait(app, pilot) -> None:
 async def test_watch_it_run(tmp_path: Path) -> None:
     script = tmp_path / "loop.py"
     script.write_text("total = 0\nfor n in [1, 2, 3]:\n    total += n\nprint(total)\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("f6")
         await _wait(app, pilot)
@@ -112,7 +112,7 @@ async def test_watch_it_run(tmp_path: Path) -> None:
 async def test_tests_panel(tmp_path: Path) -> None:
     script = tmp_path / "t.py"
     script.write_text("def test_a():\n    assert 1 == 1\n\ndef test_b():\n    assert [1] == [2]\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("ctrl+t")
         await _wait(app, pilot)
@@ -124,7 +124,7 @@ async def test_tests_panel(tmp_path: Path) -> None:
 
 
 async def test_progress_screen_opens(tmp_path: Path) -> None:
-    app = Pytobs(path=tmp_path / "p.py", python=sys.executable)
+    app = Pypraxis(path=tmp_path / "p.py", python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("ctrl+g")
         await pilot.pause(0.2)
@@ -137,7 +137,7 @@ async def test_tabs_keep_their_own_text_cursor_and_undo(tmp_path: Path) -> None:
     a, b = tmp_path / "a.py", tmp_path / "b.py"
     a.write_text("x = 1\n")
     b.write_text("y = 2\n")
-    app = Pytobs(path=a, python=sys.executable)
+    app = Pypraxis(path=a, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         app.open_file(b)
         await pilot.pause()
@@ -160,7 +160,7 @@ async def test_close_tab_and_click_tab(tmp_path: Path) -> None:
     files = [tmp_path / f"f{i}.py" for i in range(3)]
     for f in files:
         f.write_text(f"# {f.name}\n")
-    app = Pytobs(path=files[0], python=sys.executable)
+    app = Pypraxis(path=files[0], python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         app.open_file(files[1])
         app.open_file(files[2])
@@ -181,11 +181,11 @@ async def test_open_tabs_come_back_next_time(tmp_path: Path) -> None:
     a, b = tmp_path / "a.py", tmp_path / "b.py"
     a.write_text("")
     b.write_text("")
-    app = Pytobs(path=a, python=sys.executable)
+    app = Pypraxis(path=a, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         app.open_file(b)
         await pilot.press("alt+left")
-    again = Pytobs(python=sys.executable)
+    again = Pypraxis(python=sys.executable)
     async with again.run_test(size=(120, 30)):
         assert [t.path.name for t in again.tabs] == ["a.py", "b.py"]
         assert again.file_path == a.resolve()
@@ -197,7 +197,7 @@ async def test_select_and_copy_output(tmp_path: Path) -> None:
 
     script = tmp_path / "out.py"
     script.write_text('print("first line")\nprint("second " + "x" * 80)\nprint("third")\n')
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     copied: list[str] = []
     app.copy_to_clipboard = copied.append  # type: ignore[method-assign]
     async with app.run_test(size=(120, 30)) as pilot:
@@ -224,7 +224,7 @@ async def _settle(pilot, n: int = 3) -> None:
 async def test_select_all_and_delete_many_lines(tmp_path: Path) -> None:
     script = tmp_path / "s.py"
     script.write_text("a = 1\nb = 2\nc = 3\nd = 4\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         editor = app.editor
         editor.move_cursor((1, 2))
@@ -240,7 +240,7 @@ async def test_select_all_and_delete_many_lines(tmp_path: Path) -> None:
 async def test_fold_hides_block_and_cursor_skips_it(tmp_path: Path) -> None:
     script = tmp_path / "f.py"
     script.write_text("x = 1\nif x:\n    y = 2\n    z = 3\nprint(x)\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         editor = app.editor
         editor.move_cursor((2, 4))
@@ -262,7 +262,7 @@ async def test_fold_hides_block_and_cursor_skips_it(tmp_path: Path) -> None:
 
 
 async def test_snippet_and_tab_stops(tmp_path: Path) -> None:
-    app = Pytobs(path=tmp_path / "s.py", python=sys.executable)
+    app = Pypraxis(path=tmp_path / "s.py", python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await _type(pilot, "for")
         await pilot.press("tab")
@@ -281,7 +281,7 @@ async def test_snippet_and_tab_stops(tmp_path: Path) -> None:
 async def test_move_lines(tmp_path: Path) -> None:
     script = tmp_path / "m.py"
     script.write_text("one\ntwo\nthree\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         app.editor.move_cursor((0, 1))
         await pilot.press("alt+down")
@@ -293,7 +293,7 @@ async def test_move_lines(tmp_path: Path) -> None:
 async def test_new_file_save_as_and_rename(tmp_path: Path) -> None:
     a = tmp_path / "a.py"
     a.write_text("")
-    app = Pytobs(path=a, python=sys.executable)
+    app = Pypraxis(path=a, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("ctrl+n")
         await _settle(pilot)
@@ -327,7 +327,7 @@ async def test_new_file_save_as_and_rename(tmp_path: Path) -> None:
 async def test_outline_and_go_to_line(tmp_path: Path) -> None:
     script = tmp_path / "o.py"
     script.write_text("def add(a, b):\n    return a + b\n\nclass Cat:\n    def meow(self):\n        pass\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("ctrl+o")
         await _settle(pilot)
@@ -346,7 +346,7 @@ async def test_outline_and_go_to_line(tmp_path: Path) -> None:
 async def test_find_and_replace(tmp_path: Path) -> None:
     script = tmp_path / "r.py"
     script.write_text("cat = 1\nprint(cat)\nconcat = cat\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("ctrl+f")
         await _settle(pilot)
@@ -367,7 +367,7 @@ async def test_find_and_replace(tmp_path: Path) -> None:
 async def test_rename_variable_only_as_a_name(tmp_path: Path) -> None:
     script = tmp_path / "v.py"
     script.write_text('n = 1\nprint("n is", n)  # n\nnn = n + 1\n')
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         app.editor.move_cursor((0, 0))
         await pilot.press("f2")
@@ -381,7 +381,7 @@ async def test_rename_variable_only_as_a_name(tmp_path: Path) -> None:
 async def test_explain_word_and_go_to_definition(tmp_path: Path) -> None:
     script = tmp_path / "h.py"
     script.write_text("def double(x):\n    return x * 2\n\nprint(double(3))\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         for _ in range(200):  # wait for the completion process
             await pilot.pause(0.05)
@@ -411,7 +411,7 @@ async def test_files_sidebar(tmp_path: Path) -> None:
     a = tmp_path / "a.py"
     a.write_text("")
     (tmp_path / "b.py").write_text("print(2)\n")
-    app = Pytobs(path=a, python=sys.executable)
+    app = Pypraxis(path=a, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("alt+e")
         await _settle(pilot, 6)
@@ -424,7 +424,7 @@ async def test_files_sidebar(tmp_path: Path) -> None:
 async def test_hide_output_and_running_brings_it_back(tmp_path: Path) -> None:
     script = tmp_path / "o.py"
     script.write_text('print("hi")\n')
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         col = app.query_one("#output-col")
         editor_width = app.query_one("#editor-col").size.width
@@ -439,7 +439,7 @@ async def test_hide_output_and_running_brings_it_back(tmp_path: Path) -> None:
 async def test_room_below_code_and_go_to_missing_line(tmp_path: Path) -> None:
     script = tmp_path / "e.py"
     script.write_text("x = 1\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         editor = app.editor
         await pilot.click("#editor", offset=(10, 12))  # empty space under the code
@@ -461,7 +461,7 @@ async def test_room_below_code_and_go_to_missing_line(tmp_path: Path) -> None:
 async def test_full_ruff_message_on_f1(tmp_path: Path) -> None:
     script = tmp_path / "w.py"
     script.write_text("import os\nprint(1)\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         for _ in range(100):
             await pilot.pause(0.05)
@@ -499,7 +499,7 @@ async def test_git_panel_init_commit_push(tmp_path: Path, monkeypatch: pytest.Mo
     script.write_text('print("hi")\n')
     remote = tmp_path / "remote.git"
     subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)  # noqa: ASYNC221
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
 
     async def until(check) -> None:
         for _ in range(200):
@@ -565,7 +565,7 @@ async def test_bring_back_a_committed_version(tmp_path: Path, monkeypatch: pytes
     script.write_text("hp = 20\n")
     git("commit", "-qam", "second")
     script.write_text("oops\n")  # edited, saved, closed: the committed versions are what's left
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         await pilot.press("alt+h")
         for _ in range(100):
@@ -587,7 +587,7 @@ async def test_bring_back_a_committed_version(tmp_path: Path, monkeypatch: pytes
 async def test_value_suggestions_from_the_library(tmp_path: Path) -> None:
     script = tmp_path / "v.py"
     script.write_text('from rich.panel import Panel\n\nPanel.fit("hi")\n')
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
         for _ in range(200):
             await pilot.pause(0.05)
@@ -623,7 +623,7 @@ async def test_cursor_is_drawn_below_a_fold(tmp_path: Path) -> None:
     body = "".join(f"    def m{i}(self):\n        pass\n" for i in range(7))
     script = tmp_path / "c.py"
     script.write_text("class Creature:\n" + body + "\n#Mages\nclass Mage(Creature):\n    pass\n")
-    app = Pytobs(path=script, python=sys.executable)
+    app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(100, 30)) as pilot:
         ed = app.editor
         await pilot.click(ed, offset=(0, 0))  # fold Creature

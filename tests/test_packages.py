@@ -1,8 +1,8 @@
 import sys
 from pathlib import Path
 
-from pytobs import packages
-from pytobs.env import Interpreter
+from pypraxis import packages
+from pypraxis.env import Interpreter
 
 
 def test_parse_packages() -> None:

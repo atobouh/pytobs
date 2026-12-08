@@ -1,4 +1,4 @@
-"""The few Git commands pytobs needs: start a repository, see what changed, commit, push, pull."""
+"""The few Git commands pypraxis needs: start a repository, see what changed, commit, push, pull."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ env/
 .ipynb_checkpoints/
 
 # editors and systems
-*.pytobs-tmp
+*.pypraxis-tmp
 .vscode/
 .idea/
 .DS_Store

@@ -27,7 +27,7 @@ def block_end(lines: list[str], row: int) -> int | None:
 
 
 class FoldedDocument(WrappedDocument):
-    """The editor's line layout with folded lines removed. pytobs never soft-wraps, so every
+    """The editor's line layout with folded lines removed. pypraxis never soft-wraps, so every
     visible document line is exactly one row on screen."""
 
     def __init__(self, document, width: int = 0, tab_width: int = 4) -> None:

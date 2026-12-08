@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from pytobs import env, lint, tracebacks
-from pytobs.runner import Run
+from pypraxis import env, lint, tracebacks
+from pypraxis.runner import Run
 
 
 def test_parse_key_error(tmp_path: Path) -> None:
@@ -130,7 +130,7 @@ async def test_format(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("source", ["import os\nos.path.joi", "import json\njson.lo"])
 async def test_completion_worker(source: str, tmp_path: Path) -> None:
-    from pytobs.completion.client import CompletionClient
+    from pypraxis.completion.client import CompletionClient
 
     client = CompletionClient()
     await client.start(sys.executable)
@@ -157,7 +157,7 @@ def _plain_lines(log) -> list[str]:
 
 
 def test_output_understands_colours_and_cursor_codes() -> None:
-    from pytobs.output import OutputLog
+    from pypraxis.output import OutputLog
 
     log = OutputLog()
     log._rewrap_from = lambda i: None  # no screen in this test
@@ -181,7 +181,7 @@ def test_output_understands_colours_and_cursor_codes() -> None:
 
 
 def test_github_url_forms() -> None:
-    from pytobs.screens import github_url
+    from pypraxis.screens import github_url
 
     assert github_url("you/project") == "https://github.com/you/project.git"
     assert github_url("github.com/you/project") == "https://github.com/you/project.git"
@@ -193,7 +193,7 @@ async def test_rich_colours_reach_the_output_pane(tmp_path: Path) -> None:
     """On Windows rich would take its old-console path through the pipe and drop colours."""
     import asyncio
 
-    from pytobs.runner import Run
+    from pypraxis.runner import Run
 
     script = tmp_path / "colour.py"
     script.write_text('from rich import print\nprint("[red]red[/red]")\n')
@@ -209,7 +209,7 @@ async def test_rich_colours_reach_the_output_pane(tmp_path: Path) -> None:
 def test_values_mined_from_installed_rich() -> None:
     import rich.panel
 
-    from pytobs.completion import values
+    from pypraxis.completion import values
 
     items = values.suggest("box", "fit", rich.panel.__file__, "", "ROUNDED", None)
     assert items[0]["name"] == "box.ROUNDED" and items[0]["import"] == "from rich import box"
@@ -219,3 +219,19 @@ def test_values_mined_from_installed_rich() -> None:
     assert values.literal_values("Literal['left', 'center']") == ['"left"', '"center"']
     assert values.has_import("from rich import box, print\n", "from rich import box")
     assert not values.has_import("import rich\n", "from rich import box")
+
+
+def test_settings_carry_over_from_pytobs(tmp_path, monkeypatch) -> None:
+    from pypraxis import paths
+
+    for var in ("XDG_DATA_HOME", "LOCALAPPDATA"):
+        monkeypatch.setenv(var, str(tmp_path / "data"))
+    for var in ("XDG_CONFIG_HOME", "APPDATA"):
+        monkeypatch.setenv(var, str(tmp_path / "config"))
+    (tmp_path / "data" / "pytobs").mkdir(parents=True)
+    (tmp_path / "data" / "pytobs" / "stats.json").write_text("{}")
+    (tmp_path / "config" / "pytobs").mkdir(parents=True)
+    (tmp_path / "config" / "pytobs" / "config.toml").write_text("autosave = false\n")
+    paths.migrate_from_pytobs()
+    assert (paths.data_dir() / "stats.json").exists()
+    assert paths.Config.load().autosave is False

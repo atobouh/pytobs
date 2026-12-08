@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from pytobs.stats import Stats, level
-from pytobs.trace_view import Trace, render_step
+from pypraxis.stats import Stats, level
+from pypraxis.trace_view import Trace, render_step
 
-HELPERS = Path(__file__).resolve().parents[1] / "src" / "pytobs" / "helpers"
+HELPERS = Path(__file__).resolve().parents[1] / "src" / "pypraxis" / "helpers"
 
 LOOPS = """friends = ["Ada", "Grace", "Linus"]
 lengths = {}

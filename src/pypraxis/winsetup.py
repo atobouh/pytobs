@@ -1,10 +1,10 @@
-"""One-time Windows integration, run with `pytobs --setup`.
+"""One-time Windows integration, run with `pypraxis --setup`.
 
-Everything is per-user (no admin rights) and reversible with `pytobs --uninstall`:
+Everything is per-user (no admin rights) and reversible with `pypraxis --uninstall`:
   1. installs the Geist Mono font for the current user
-  2. adds a "pytobs" profile and the Sumi colour scheme to Windows Terminal (a JSON fragment)
-  3. adds "Edit with pytobs" to the right-click menu for .py files
-  4. adds a pytobs shortcut to the Start menu
+  2. adds a "pypraxis" profile and the Sumi colour scheme to Windows Terminal (a JSON fragment)
+  3. adds "Edit with pypraxis" to the right-click menu for .py files
+  4. adds a pypraxis shortcut to the Start menu
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ FONT_FILE = "GeistMono[wght].ttf"
 FONT_NAME = "Geist Mono"
 FONT_REG_NAME = "Geist Mono (TrueType)"
 PROFILE_GUID = "{5b0f6a4e-3c1d-4f8e-9a2b-7d1e0c6f9a31}"
-SCHEME = "pytobs Sumi"
-MENU_KEY = r"Software\Classes\SystemFileAssociations\.py\shell\pytobs"
+SCHEME = "pypraxis Sumi"
+MENU_KEY = r"Software\Classes\SystemFileAssociations\.py\shell\pypraxis"
 
 
 def _local() -> Path:
@@ -29,7 +29,7 @@ def _local() -> Path:
 
 
 def _fragment_path() -> Path:
-    return _local() / "Microsoft" / "Windows Terminal" / "Fragments" / "pytobs" / "pytobs.json"
+    return _local() / "Microsoft" / "Windows Terminal" / "Fragments" / "pypraxis" / "pypraxis.json"
 
 
 def _font_dest() -> Path:
@@ -38,15 +38,15 @@ def _font_dest() -> Path:
 
 def _start_menu_link() -> Path:
     appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-    return appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "pytobs.lnk"
+    return appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "pypraxis.lnk"
 
 
 def _exe() -> str:
-    """Quoted command for the installed launcher (pytobs.exe from uv/pipx), or python -m pytobs."""
-    found = shutil.which("pytobs")
+    """Quoted command for the installed launcher (pypraxis.exe from uv/pipx), or python -m pypraxis."""
+    found = shutil.which("pypraxis")
     if found:
         return f'"{found}"'
-    return f'"{sys.executable}" -m pytobs'
+    return f'"{sys.executable}" -m pypraxis'
 
 
 def _wt() -> str | None:
@@ -82,7 +82,7 @@ def _scheme() -> dict:
 def _profile(font_ok: bool) -> dict:
     return {
         "guid": PROFILE_GUID,
-        "name": "pytobs",
+        "name": "pypraxis",
         "commandline": _exe(),
         "startingDirectory": "%USERPROFILE%",
         "colorScheme": SCHEME,
@@ -96,7 +96,7 @@ def _profile(font_ok: bool) -> dict:
         "antialiasingMode": "grayscale",
         "scrollbarState": "hidden",
         "suppressApplicationTitle": True,
-        "tabTitle": "pytobs",
+        "tabTitle": "pypraxis",
         "tabColor": "#1F1F28",
         "hidden": False,
     }
@@ -131,10 +131,10 @@ def _install_menu() -> None:
 
     wt = _wt()
     exe_cmd = _exe()
-    command = f'"{wt}" -p "pytobs" {exe_cmd} "%1"' if wt else f'{exe_cmd} "%1"'
+    command = f'"{wt}" -p "pypraxis" {exe_cmd} "%1"' if wt else f'{exe_cmd} "%1"'
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, MENU_KEY) as k:
-        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "Edit with pytobs")
-        icon = shutil.which("pytobs")
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "Edit with pypraxis")
+        icon = shutil.which("pypraxis")
         if icon:
             winreg.SetValueEx(k, "Icon", 0, winreg.REG_SZ, icon)
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, MENU_KEY + r"\command") as k:
@@ -145,13 +145,13 @@ def _install_shortcut() -> None:
     wt = _wt()
     link = _start_menu_link()
     link.parent.mkdir(parents=True, exist_ok=True)
-    target, arguments = (wt, '-p "pytobs"') if wt else (shutil.which("pytobs") or sys.executable, "")
+    target, arguments = (wt, '-p "pypraxis"') if wt else (shutil.which("pypraxis") or sys.executable, "")
     ps = (
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:PYTOBS_LNK);"
-        "$s.TargetPath=$env:PYTOBS_TARGET;$s.Arguments=$env:PYTOBS_ARGS;"
-        "$s.Description='pytobs - write, run, fix';$s.Save()"
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:PYPRAXIS_LNK);"
+        "$s.TargetPath=$env:PYPRAXIS_TARGET;$s.Arguments=$env:PYPRAXIS_ARGS;"
+        "$s.Description='pypraxis - write, run, fix';$s.Save()"
     )
-    env = dict(os.environ, PYTOBS_LNK=str(link), PYTOBS_TARGET=target or "", PYTOBS_ARGS=arguments)
+    env = dict(os.environ, PYPRAXIS_LNK=str(link), PYPRAXIS_TARGET=target or "", PYPRAXIS_ARGS=arguments)
     subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
         env=env,
@@ -162,7 +162,7 @@ def _install_shortcut() -> None:
 
 def setup() -> int:
     if sys.platform != "win32":
-        print("pytobs --setup is for Windows. On other systems just run: pytobs")
+        print("pypraxis --setup is for Windows. On other systems just run: pypraxis")
         return 0
     steps = []
     try:
@@ -177,22 +177,22 @@ def setup() -> int:
         json.dumps({"profiles": [_profile(font_ok)], "schemes": [_scheme()]}, indent=2),
         encoding="utf-8",
     )
-    steps.append("terminal    'pytobs' profile added to Windows Terminal")
+    steps.append("terminal    'pypraxis' profile added to Windows Terminal")
     try:
         _install_menu()
-        steps.append("explorer    right-click a .py file > 'Edit with pytobs'")
+        steps.append("explorer    right-click a .py file > 'Edit with pypraxis'")
     except Exception as exc:
         steps.append(f"explorer    skipped ({exc})")
     try:
         _install_shortcut()
-        steps.append("start menu  'pytobs' shortcut added")
+        steps.append("start menu  'pypraxis' shortcut added")
     except Exception as exc:
         steps.append(f"start menu  skipped ({exc})")
-    print("\n  pytobs is set up\n")
+    print("\n  pypraxis is set up\n")
     for s in steps:
         print("  " + s)
-    print("\n  Restart Windows Terminal, then pick 'pytobs' from the tab menu,")
-    print("  or run `pytobs file.py` in any terminal.\n")
+    print("\n  Restart Windows Terminal, then pick 'pypraxis' from the tab menu,")
+    print("  or run `pypraxis file.py` in any terminal.\n")
     if not _wt():
         print("  Windows Terminal was not found. Install it from the Microsoft Store for the full look.\n")
     return 0
@@ -228,6 +228,6 @@ def uninstall() -> int:
     link = _start_menu_link()
     if link.exists():
         link.unlink()
-    print("pytobs integration removed. The font file stays until you sign out;")
-    print(f"delete it from {_font_dest().parent} if you like. Remove the app with: uv tool uninstall pytobs")
+    print("pypraxis integration removed. The font file stays until you sign out;")
+    print(f"delete it from {_font_dest().parent} if you like. Remove the app with: uv tool uninstall pypraxis")
     return 0

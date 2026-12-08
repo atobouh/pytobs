@@ -1,4 +1,4 @@
-"""pytobs test runner. Runs inside the user's own Python, so it uses only the standard library
+"""pypraxis test runner. Runs inside the user's own Python, so it uses only the standard library
 and syntax that works on Python 3.8+.
 
 usage: python -u test_runner.py RESULTS.json SCRIPT.py
@@ -123,11 +123,11 @@ def main():
     except (OSError, SyntaxError, ValueError):
         tree = None
     try:
-        namespace = runpy.run_path(sys.argv[0], run_name="__pytobs_tests__")
+        namespace = runpy.run_path(sys.argv[0], run_name="__pypraxis_tests__")
     except SystemExit:
         namespace = {}
     except BaseException as exc:
-        # Loading the file failed: show the normal traceback (pytobs explains it) and stop.
+        # Loading the file failed: show the normal traceback (pypraxis explains it) and stop.
         tb = exc.__traceback__
         while tb is not None and os.path.normcase(os.path.abspath(tb.tb_frame.f_code.co_filename)) != script:
             tb = tb.tb_next

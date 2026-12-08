@@ -1,6 +1,6 @@
-"""Loaded at start-up of programs pytobs runs (it is put first on PYTHONPATH).
+"""Loaded at start-up of programs pypraxis runs (it is put first on PYTHONPATH).
 
-pytobs's output pane understands colour codes, but on Windows a program's output goes
+pypraxis's output pane understands colour codes, but on Windows a program's output goes
 through a pipe, and rich then takes its old-console path, which drops every colour.
 This tells rich, when (and only if) the program imports it, that the console is modern.
 """

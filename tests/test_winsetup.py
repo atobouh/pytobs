@@ -1,6 +1,6 @@
 import json
 
-from pytobs import winsetup
+from pypraxis import winsetup
 
 
 def test_fragment_is_valid_terminal_json() -> None:

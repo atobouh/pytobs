@@ -17,7 +17,7 @@ from typing import Any
 
 import jedi
 
-from pytobs.completion import values
+from pypraxis.completion import values
 
 KIND = {
     "function": "ƒ",

@@ -673,7 +673,7 @@ def _unindent(m: re.Match[str], c: Context) -> Explanation:
 @rule("TabError", r".*")
 def _tabs(m: re.Match[str], c: Context) -> Explanation:
     return Explanation(
-        "Tabs and spaces are mixed. pytobs indents with spaces; retype the indentation.", [], "indentation"
+        "Tabs and spaces are mixed. pypraxis indents with spaces; retype the indentation.", [], "indentation"
     )
 
 
@@ -720,7 +720,7 @@ def _no_file(m: re.Match[str], c: Context) -> Explanation:
     p = m["p"]
     where = c.script.parent / p
     return Explanation(
-        f"pytobs runs your script from its own folder, so '{p}' means {where}. No file exists there.",
+        f"pypraxis runs your script from its own folder, so '{p}' means {where}. No file exists there.",
         [
             (f'Path(__file__).parent / "{Path(p).name}"', "a path that always works"),
             ("check the name and extension", "e.g. data.txt vs data.txt.txt"),
