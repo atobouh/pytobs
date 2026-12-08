@@ -1398,10 +1398,7 @@ class Pypraxis(App[None]):
         else:
             t.append("output", style=C.muted)
             t.append("   ^R to run", style=C.faint)
-        try:
-            head = self.query_one("#runhead", Static)
-        except NoMatches:  # a spinner or flash tick arriving while the app shuts down
-            return
+        head = self.query_one("#runhead", Static)
         head.update(t)
         # a short flash of green or red when a run ends, fading back
         age = time.monotonic() - self._flash_at
@@ -1941,7 +1938,7 @@ class Pypraxis(App[None]):
         self._stopped = False
         self._note = None
         self._activity = {"run": None, "trace": "recording steps", "tests": "running tests"}[mode]
-        self._debouncers["tick"] = self.set_interval(1 / 12, self._render_runhead)
+        self._debouncers["tick"] = self.set_interval(1 / 12, self._quiet(self._render_runhead))
         await self.current.start()
         self._render_runhead()
 
@@ -1967,7 +1964,9 @@ class Pypraxis(App[None]):
         if self._flash_on and not self._stopped:
             self._flash_at = time.monotonic()
             self._flash_colour = C.ok if code == 0 else C.error
-            self._debouncers["flash"] = self.set_interval(1 / 15, self._render_runhead, repeat=20)
+            self._debouncers["flash"] = self.set_interval(
+                1 / 15, self._quiet(self._render_runhead), repeat=20
+            )
         stdin = self.query_one("#stdin", Input)
         if stdin.has_focus:
             self.editor.focus()
@@ -2503,7 +2502,7 @@ class Pypraxis(App[None]):
         out.add_line(Text(""))
         self._note = None
         self._stopped = False
-        self._debouncers["tick"] = self.set_interval(1 / 12, self._render_runhead)
+        self._debouncers["tick"] = self.set_interval(1 / 12, self._quiet(self._render_runhead))
         code = 0
         for step in plan.steps:
             self._activity = f"installing {label}" if "install" in step else "creating .venv"
@@ -2619,9 +2618,7 @@ class Pypraxis(App[None]):
         def run():
             try:
                 return callback()
-            except NoMatches:
-                if self.is_running and self.screen_stack and self.screen_stack[0].is_attached:
-                    raise
+            except NoMatches:  # the layout's widgets only go missing while closing
                 return None
 
         return run
