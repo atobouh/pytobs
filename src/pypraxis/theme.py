@@ -151,6 +151,7 @@ class C:
 
     name = DEFAULT_THEME
     dark = False
+    glass = False  # leave the editor background unpainted so the terminal's blur shows
     brackets = BRACKETS["light"]
     base = PALETTES[DEFAULT_THEME]["base"]
     mantle = PALETTES[DEFAULT_THEME]["mantle"]
@@ -313,10 +314,11 @@ def _syntax(italic: bool) -> dict[str, Style]:
 
 
 def editor_theme(italic: bool = True) -> TextAreaTheme:
+    bg = "default" if C.glass else C.base
     return TextAreaTheme(
         name=theme_id(C.name),
-        base_style=Style(color=C.text, bgcolor=C.base),
-        gutter_style=Style(color=C.faint, bgcolor=C.base),
+        base_style=Style(color=C.text, bgcolor=bg),
+        gutter_style=Style(color=C.faint, bgcolor=bg),
         cursor_style=Style(color=C.base, bgcolor=C.accent),
         cursor_line_style=Style(bgcolor=C.cursor_line),
         cursor_line_gutter_style=Style(color=C.muted, bgcolor=C.cursor_line),

@@ -208,6 +208,16 @@ class TabBar(Static):
                 return
 
 
+def glass_terminal() -> bool:
+    """Glass only where the terminal background is our theme: the pypraxis profile (or forced)."""
+    forced = os.environ.get("PYPRAXIS_GLASS")
+    if forced is not None:
+        return forced == "1"
+    from .winsetup import PROFILE_GUID
+
+    return os.environ.get("WT_PROFILE_ID", "").lower() == PROFILE_GUID.lower()
+
+
 CSS = """
 Screen { background: $c-base; layers: base popup; }
 ThemeScreen { background: transparent; }
@@ -235,6 +245,7 @@ Screen.stacked FileTree { width: 1fr; height: 8; }
 #doc.show { display: block; }
 #sig { layer: popup; position: absolute; width: auto; height: 1; background: $c-surface; padding: 0 1; display: none; }
 #sig.show { display: block; }
+Screen.glass, Screen.glass #editor-col, Screen.glass CodeEditor { background: ansi_default; }
 """
 
 
@@ -2288,6 +2299,10 @@ class Pypraxis(App[None]):
         for key in EDITOR_EFFECTS:
             editor.effects[key] = self.session.effects.get(key, True)
         self._flash_on = self.session.effects.get("runfx", True)
+        C.glass = self.session.effects.get("glass", True) and glass_terminal()
+        self.ansi_color = C.glass  # otherwise Textual paints "default" as a solid colour
+        if self.is_running and self.screen_stack:
+            self.screen_stack[0].set_class(C.glass, "glass")
         editor._bracket_cache = None
         editor.restyle()
 

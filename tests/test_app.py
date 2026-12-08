@@ -689,6 +689,42 @@ async def test_effects_draw_and_switch_off(tmp_path: Path) -> None:
         assert C.brackets[1].lower() not in colours(1)
 
 
+async def test_glass_leaves_the_editor_unpainted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    script = tmp_path / "g.py"
+    script.write_text("x = 1\n")
+    from pypraxis.theme import C
+
+    monkeypatch.setenv("PYPRAXIS_GLASS", "1")
+    app = Pypraxis(path=script, python=sys.executable)
+    try:
+        async with app.run_test(size=(100, 20)) as pilot:
+            await pilot.pause(0.2)
+            assert app.ansi_color and app.screen.has_class("glass")
+            assert app.editor._theme.base_style.bgcolor.is_default  # type: ignore[union-attr]
+            app.session.effects = {"glass": False}
+            app.apply_effects()
+            assert not app.ansi_color and not app.screen.has_class("glass")
+    finally:
+        C.glass = False
+
+
+async def test_scrollbar_map_click_jumps(tmp_path: Path) -> None:
+    script = tmp_path / "m.py"
+    script.write_text("".join(f"y{i} = {i}\n" for i in range(100)))
+    app = Pypraxis(path=script, python=sys.executable)
+    async with app.run_test(size=(100, 20)) as pilot:
+        await pilot.pause(0.2)
+        ed = app.editor
+        ed.matches = [(80, 0, 2)]
+        ed._map_cache = None
+        height = ed.scrollable_content_region.height
+        mark_y = 80 * height // ed.document.line_count
+        assert any(s.text == "▐" for s in ed.render_line(mark_y))
+        await pilot.click(ed, offset=(ed.scrollable_content_region.width - 1, mark_y))
+        await pilot.pause(0.1)
+        assert ed.cursor_location == (80, 0)
+
+
 async def test_start_screen_opens_a_recent_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     older = tmp_path / "older.py"

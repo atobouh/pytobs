@@ -14,8 +14,8 @@ irm https://raw.githubusercontent.com/atobouh/pytobs/main/install.ps1 | iex
 
 That installs [uv](https://docs.astral.sh/uv/) if you don't have it, installs pypraxis, and runs `pypraxis --setup`. Setup adds:
 
-- **Geist Mono**, the font pypraxis is designed around (per-user, no admin needed)
-- a **pypraxis** profile in Windows Terminal with the Sumi colours, padding and font
+- **IBM Plex Mono** (regular, italic, bold), the font pypraxis is designed around (per-user, no admin needed)
+- a **pypraxis** profile in Windows Terminal with your theme's colours, the font, padding and a frosted-glass background
 - **Edit with pypraxis** on the right-click menu for `.py` files
 - a **pypraxis** entry in the Start menu
 
@@ -106,6 +106,7 @@ To remove everything: `pypraxis --uninstall` and then `uv tool uninstall pypraxi
 | **Ctrl+B** | Output beside or below the editor |
 | **Ctrl+L** | Clear output · **Ctrl+K → Copy all output** copies everything |
 | **Tab / Enter** | Accept a suggestion · **Esc** closes it |
+| **F11** | Focus mode: hide the output and dim everything except the block you're in |
 | **Ctrl+Q** | Save and quit |
 
 Files save automatically one second after you stop typing.
@@ -122,6 +123,21 @@ Files save automatically one second after you stop typing.
 - **Readable errors.** The exception first, then your line with Python's own markers. Library frames are hidden. Click the location or press Ctrl+E to jump there.
 - **Suggestions as you type** (Jedi, in a separate process so typing never waits), with signature and docs beside the list.
 - **ruff** checks while you pause. A dot in the margin marks the line; the message shows in the status bar when your cursor is on it.
+
+## Looks
+
+- **Themes:** Ctrl+K → **Theme**. Paper (light, the default), Sumi, Midnight, Ember, Forest, Mono.
+  Moving through the list previews each one; Enter keeps it, Esc goes back. The Windows Terminal profile
+  follows your choice.
+- **Effects:** Ctrl+K → **Effects** turns each one on or off (all on by default):
+  rainbow brackets · a glow on the block you're in · the `def`/`class` you're inside pinned at the top ·
+  problems written at the end of their line · colour words like `"red"` or `"#ff8800"` painted in their colour ·
+  changed-since-last-commit marks in the margin · a map of problems and search results in the scrollbar
+  (click a mark to jump) · a spinner while running and a green/red flash when it ends · the start screen ·
+  italic comments and keywords · glass (the editor shows the terminal's blurred background; only in the
+  pypraxis Windows Terminal profile).
+- **Start screen:** when you open pypraxis without a file: recent files, a new file, your streak.
+  Ctrl+K → **Start screen** shows it again.
 
 ## Learning tools
 
@@ -173,4 +189,4 @@ pytest
 
 Design notes and benchmarks: `docs/PROPOSAL.md`, `docs/visual/index.html`, `research/`.
 
-Geist Mono is © The Geist Project Authors, under the SIL Open Font License (`src/pypraxis/assets/fonts/OFL.txt`).
+IBM Plex Mono is © IBM Corp., under the SIL Open Font License (`src/pypraxis/assets/fonts/OFL-IBMPlexMono.txt`).

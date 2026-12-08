@@ -191,19 +191,20 @@ class CodeEditor(TextArea):
             strip = _put(strip, self.gutter_width - 1, "▁" if kind == "delete" else "▎", Style(color=colour))
         strip = self._scrollmap(strip, y)
         marker = None
+        bg = "default" if C.glass else C.base
         glyph = G.dot
         if row == self.trace_line:
-            marker = Style(color=C.accent, bgcolor=C.base)
+            marker = Style(color=C.accent, bgcolor=bg)
             glyph = G.run
         elif row == self.error_line:
-            marker = Style(color=C.error, bgcolor=C.base)
+            marker = Style(color=C.error, bgcolor=bg)
         elif row in self.diagnostics:
             diag = self.diagnostics[row]
-            marker = Style(color=C.error if diag.error else C.warn, bgcolor=C.base)
+            marker = Style(color=C.error if diag.error else C.warn, bgcolor=bg)
         elif row in self.folds:
-            marker, glyph = Style(color=C.accent, bgcolor=C.base), "▸"
+            marker, glyph = Style(color=C.accent, bgcolor=bg), "▸"
         elif row == self.cursor_location[0] and block_end(self.document.lines, row) is not None:
-            marker, glyph = Style(color=C.faint, bgcolor=C.base), "▾"
+            marker, glyph = Style(color=C.faint, bgcolor=bg), "▾"
         if marker is None:
             return strip
         rest = strip.crop(1, strip.cell_length)
@@ -304,6 +305,20 @@ class CodeEditor(TextArea):
         if colour is None:
             return strip
         return _put(strip, strip.cell_length - 1, "▐", Style(color=colour))
+
+    def _map_click(self, event: events.MouseDown) -> bool:
+        """A click on a scrollbar-map mark jumps to the problem or match it stands for."""
+        if not self.effects.get("scrollmap") or self._map_cache is None or event.button != 1:
+            return False
+        if event.x != self.scrollable_content_region.width - 1 or event.y not in self._map_cache[1]:
+            return False
+        height = self.scrollable_content_region.height
+        total = max(1, self.document.line_count)
+        rows = sorted({*self.diagnostics, *(r for r, _s, _e in self.matches)})
+        hit = [r for r in rows if min(height - 1, r * height // total) == event.y]
+        row = hit[0] if hit else event.y * total // height
+        self.move_cursor((row, 0), center=True)
+        return True
 
     def set_git_base(self, text: str | None) -> None:
         self.git_base = text
@@ -566,6 +581,11 @@ class CodeEditor(TextArea):
             self.focus()
             self._end_mouse_selection()
             self._restart_blink()
+            return
+        if self._map_click(event):
+            event.stop()
+            event.prevent_default()
+            self.focus()
             return
         # a click in the empty space under the code creates the lines down to that row
         offset = event.y + int(self.scroll_offset.y)
