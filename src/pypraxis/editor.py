@@ -19,14 +19,13 @@ from . import learn
 from .editor_text import indent_of
 from .folding import FoldedDocument, block_end
 from .lint import Diagnostic
-from .theme import EDITOR_THEME, C, G
+from .theme import C, G, editor_theme, theme_id
 
 PAIRS = {"(": ")", "[": "]", "{": "}", '"': '"', "'": "'"}
 CLOSERS = {")", "]", "}"}
 DEDENT_RE = re.compile(r"^\s*(return|pass|break|continue|raise)\b")
 WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*$")
 INDENT = 4
-GUIDE = "#33333F"
 
 
 def _overlay(strip: Strip, x: int, text: str, style: Style) -> Strip:
@@ -94,8 +93,8 @@ class CodeEditor(TextArea):
             show_line_numbers=True,
             **kwargs,
         )
-        self.register_theme(EDITOR_THEME)
-        self.theme = "sumi"
+        self.italic_keywords = True
+        self.restyle()
         self.cursor_blink = False
         self.indent_width = INDENT
         self.diagnostics: dict[int, Diagnostic] = {}
@@ -142,11 +141,20 @@ class CodeEditor(TextArea):
         rest = strip.crop(1, strip.cell_length)
         return Strip.join([Strip([Segment(glyph, marker)], 1), rest])
 
+    def restyle(self) -> None:
+        """Pick up the current palette (after a theme change)."""
+        self.register_theme(editor_theme(self.italic_keywords))
+        self.theme = theme_id(C.name)
+        self._line_cache.clear()
+        if self.is_mounted:
+            self._build_highlight_map()
+            self.refresh()
+
     def _decorate(self, strip: Strip, row: int) -> Strip:
         """Indent guides in leading spaces, and a '⋯ n lines' note after a folded header."""
         line = self.document[row]
         left = self.gutter_width - int(self.scroll_offset.x)
-        guide = Style(color=GUIDE)
+        guide = Style(color=C.guide)
         if line.strip():
             cursor = self.cursor_location
             for col in range(0, indent_of(line), INDENT):

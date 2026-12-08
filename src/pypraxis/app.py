@@ -46,11 +46,12 @@ from .screens import (
     HelpCard,
     HistoryScreen,
     OutlineScreen,
+    ThemeScreen,
     TextPrompt,
 )
 from .completion.values import has_import
 from .stats import Stats, fmt_duration, level
-from .theme import APP_THEME, C, G
+from .theme import C, G, PALETTES, app_theme, apply, heat_shades, theme_id
 from .trace_view import Trace, TraceView
 
 SKIP_DIRS = {
@@ -200,32 +201,33 @@ class TabBar(Static):
                 return
 
 
-CSS = f"""
-Screen {{ background: {C.base}; layers: base popup; }}
-#main {{ height: 1fr; }}
-#editor-col {{ width: 3fr; background: {C.base}; }}
-#tabline {{ height: 1; margin-bottom: 1; color: {C.muted}; background: {C.mantle}; }}
-CodeEditor {{ border: none; padding: 0 1 0 0; background: {C.base}; height: 1fr; scrollbar-size-vertical: 1; scrollbar-size-horizontal: 0; }}
-CodeEditor:focus {{ border: none; }}
-#output-col {{ width: 2fr; min-width: 30; background: {C.mantle}; padding: 0 0 0 2; }}
-#runhead {{ height: 1; margin-bottom: 1; padding-right: 2; }}
-OutputLog {{ height: 1fr; }}
-#stdin {{ height: 1; border: none; padding: 0; margin: 1 2 0 0; background: {C.surface}; color: {C.text}; display: none; }}
-#stdin:focus {{ border: none; }}
-#stdin.show {{ display: block; }}
-#status {{ dock: bottom; height: 1; background: {C.mantle}; color: {C.muted}; padding: 0 2; }}
-Screen.stacked #main {{ layout: vertical; }}
-Screen.stacked #editor-col {{ width: 1fr; height: 3fr; }}
-Screen.stacked #output-col {{ width: 1fr; height: 2fr; padding: 1 0 0 2; }}
-Screen.no-output #output-col {{ display: none; }}
-Screen.stacked FileTree {{ width: 1fr; height: 8; }}
-#popup {{ layer: popup; position: absolute; width: auto; height: auto; display: none; }}
-#popup.show {{ display: block; }}
-#menu {{ width: auto; height: auto; background: {C.surface}; }}
-#doc {{ width: auto; max-width: 64; height: auto; overflow: hidden hidden; background: {C.surface}; padding: 1 2; margin-left: 1; display: none; }}
-#doc.show {{ display: block; }}
-#sig {{ layer: popup; position: absolute; width: auto; height: 1; background: {C.surface}; padding: 0 1; display: none; }}
-#sig.show {{ display: block; }}
+CSS = """
+Screen { background: $c-base; layers: base popup; }
+ThemeScreen { background: transparent; }
+#main { height: 1fr; }
+#editor-col { width: 3fr; background: $c-base; }
+#tabline { height: 1; margin-bottom: 1; color: $c-muted; background: $c-mantle; }
+CodeEditor { border: none; padding: 0 1 0 0; background: $c-base; height: 1fr; scrollbar-size-vertical: 1; scrollbar-size-horizontal: 0; }
+CodeEditor:focus { border: none; }
+#output-col { width: 2fr; min-width: 30; background: $c-mantle; padding: 0 0 0 2; }
+#runhead { height: 1; margin-bottom: 1; padding-right: 2; }
+OutputLog { height: 1fr; }
+#stdin { height: 1; border: none; padding: 0; margin: 1 2 0 0; background: $c-surface; color: $c-text; display: none; }
+#stdin:focus { border: none; }
+#stdin.show { display: block; }
+#status { dock: bottom; height: 1; background: $c-mantle; color: $c-muted; padding: 0 2; }
+Screen.stacked #main { layout: vertical; }
+Screen.stacked #editor-col { width: 1fr; height: 3fr; }
+Screen.stacked #output-col { width: 1fr; height: 2fr; padding: 1 0 0 2; }
+Screen.no-output #output-col { display: none; }
+Screen.stacked FileTree { width: 1fr; height: 8; }
+#popup { layer: popup; position: absolute; width: auto; height: auto; display: none; }
+#popup.show { display: block; }
+#menu { width: auto; height: auto; background: $c-surface; }
+#doc { width: auto; max-width: 64; height: auto; overflow: hidden hidden; background: $c-surface; padding: 1 2; margin-left: 1; display: none; }
+#doc.show { display: block; }
+#sig { layer: popup; position: absolute; width: auto; height: 1; background: $c-surface; padding: 0 1; display: none; }
+#sig.show { display: block; }
 """
 
 
@@ -302,8 +304,7 @@ class Pypraxis(App[None]):
         self._note: Text | None = None  # result line for the run header (e.g. after an install)
         self._back: list[tuple[Path, tuple[int, int]]] = []  # where F12 jumped from
         self.git_status: git.Status | None = None  # for the status bar
-        self.register_theme(APP_THEME)
-        self.theme = "sumi"
+        self.set_palette(self.session.theme or "", save=False)
 
     # ── layout ───────────────────────────────────────────────────────────────
 
@@ -2222,7 +2223,37 @@ class Pypraxis(App[None]):
         if not CommandPalette.is_open(self):
             self.push_screen(Palette(id="--command-palette", placeholder="Run a command…"))
 
+    def set_palette(self, name: str, save: bool = True) -> None:
+        """Switch every colour in the app to theme `name`."""
+        name = apply(name)
+        self.register_theme(app_theme())
+        self.theme = theme_id(name)
+        if self.is_running and self.screen_stack:
+            for editor in self.query(CodeEditor):
+                editor.restyle()
+            self._render_tabline()
+            self._render_runhead()
+            self._render_status()
+            self.refresh(layout=True)
+        if save:
+            self.session.theme = name
+            self.session.save()
+            from . import winsetup
+
+            winsetup.sync_theme(name)  # Windows Terminal padding and new tabs follow it
+
+    def action_pick_theme(self) -> None:
+        start = C.name
+
+        def done(name: str | None) -> None:
+            self.set_palette(name or start, save=name is not None)
+
+        self.push_screen(ThemeScreen(list(PALETTES), start, lambda n: self.set_palette(n, save=False)), done)
+
     def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
+        yield SystemCommand(
+            "Theme", "Change the colours, live preview  (Paper, Sumi, Midnight …)", self.action_pick_theme
+        )
         yield SystemCommand("Run", "Save and run this file  (Ctrl+R)", self.action_run)
         yield SystemCommand("Watch it run", "Step through your code line by line  (F6)", self.action_trace)
         yield SystemCommand(
@@ -2481,18 +2512,15 @@ class Pypraxis(App[None]):
         self._debouncers[name] = self.set_timer(delay, callback)
 
 
-HEAT_SHADES = ["#363646", "#3A4A6B", "#4E6699", "#6683BF", C.accent]
-
-
 class ProgressScreen(ModalScreen[None]):
     """Streak, runs, coding time, an activity grid and the errors met most."""
 
-    DEFAULT_CSS = f"""
-    ProgressScreen {{ background: {C.base} 55%; align: center top; }}
-    ProgressScreen > Static {{
+    DEFAULT_CSS = """
+    ProgressScreen { background: $c-base 55%; align: center top; }
+    ProgressScreen > Static {
         width: auto; max-width: 96%; height: auto; max-height: 96%; margin-top: 2;
-        background: {C.surface}; padding: 1 3;
-    }}
+        background: $c-surface; padding: 1 3;
+    }
     """
     BINDINGS = [Binding("escape,q,ctrl+g", "dismiss", "Close", show=False)]
 
@@ -2524,10 +2552,10 @@ class ProgressScreen(ModalScreen[None]):
         for d in range(7):
             out.append(f"{days[d]}  ", style=C.faint)
             for runs in s.heat[d]:
-                out.append("■ ", style=Style(color=HEAT_SHADES[level(runs)]))
+                out.append("■ ", style=Style(color=heat_shades()[level(runs)]))
             out.append("\n")
         out.append("     less ", style=C.faint)
-        for shade in HEAT_SHADES:
+        for shade in heat_shades():
             out.append("■ ", style=Style(color=shade))
         out.append("more", style=C.faint)
         out.append("\n\n")
@@ -2554,17 +2582,17 @@ class ProgressScreen(ModalScreen[None]):
 class PackagePrompt(ModalScreen[str | None]):
     """Ask which packages to install."""
 
-    DEFAULT_CSS = f"""
-    PackagePrompt {{ background: {C.base} 55%; align-horizontal: center; }}
-    PackagePrompt > Vertical {{
-        width: 64; max-width: 92%; height: auto; margin-top: 3; background: {C.surface}; padding: 1 2;
-    }}
-    PackagePrompt #title {{ color: {C.text}; height: 1; }}
-    PackagePrompt #hint {{ color: {C.muted}; height: 1; margin-bottom: 1; }}
-    PackagePrompt Input, PackagePrompt Input:focus {{
-        border: none; background: {C.overlay}; color: {C.text}; padding: 0 1; height: 1;
-    }}
-    PackagePrompt #keys {{ color: {C.faint}; height: 1; margin-top: 1; }}
+    DEFAULT_CSS = """
+    PackagePrompt { background: $c-base 55%; align-horizontal: center; }
+    PackagePrompt > Vertical {
+        width: 64; max-width: 92%; height: auto; margin-top: 3; background: $c-surface; padding: 1 2;
+    }
+    PackagePrompt #title { color: $c-text; height: 1; }
+    PackagePrompt #hint { color: $c-muted; height: 1; margin-bottom: 1; }
+    PackagePrompt Input, PackagePrompt Input:focus {
+        border: none; background: $c-overlay; color: $c-text; padding: 0 1; height: 1;
+    }
+    PackagePrompt #keys { color: $c-faint; height: 1; margin-top: 1; }
     """
     BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
 
@@ -2585,22 +2613,22 @@ class PackagePrompt(ModalScreen[str | None]):
 class Palette(CommandPalette):
     """The command palette, restyled as a compact floating panel."""
 
-    DEFAULT_CSS = f"""
-    Palette {{ background: {C.base} 55%; }}
-    Palette > Vertical {{ width: 76; max-width: 92%; margin-top: 3; }}
-    Palette #--input {{ border: none; background: {C.surface}; padding: 0 1; height: 3; }}
-    Palette #--input.--list-visible {{ border: none; }}
-    Palette SearchIcon {{ color: {C.accent}; margin: 1 0 0 1; width: 2; }}
-    Palette CommandInput, Palette CommandInput:focus {{
-        border: none; background: {C.surface}; padding: 1 1 1 0; height: 3;
-    }}
-    Palette CommandList, Palette CommandList:focus {{
-        border: none; background: {C.surface}; padding: 0 0 1 0; max-height: 18;
-    }}
-    Palette CommandList > .option-list--option {{ padding: 0 2; }}
-    Palette CommandList > .option-list--option-highlighted {{ background: {C.overlay}; }}
-    Palette > .command-palette--help-text {{ color: {C.muted}; text-style: not bold; }}
-    Palette > .command-palette--highlight {{ color: {C.accent}; text-style: bold; }}
+    DEFAULT_CSS = """
+    Palette { background: $c-base 55%; }
+    Palette > Vertical { width: 76; max-width: 92%; margin-top: 3; }
+    Palette #--input { border: none; background: $c-surface; padding: 0 1; height: 3; }
+    Palette #--input.--list-visible { border: none; }
+    Palette SearchIcon { color: $c-accent; margin: 1 0 0 1; width: 2; }
+    Palette CommandInput, Palette CommandInput:focus {
+        border: none; background: $c-surface; padding: 1 1 1 0; height: 3;
+    }
+    Palette CommandList, Palette CommandList:focus {
+        border: none; background: $c-surface; padding: 0 0 1 0; max-height: 18;
+    }
+    Palette CommandList > .option-list--option { padding: 0 2; }
+    Palette CommandList > .option-list--option-highlighted { background: $c-overlay; }
+    Palette > .command-palette--help-text { color: $c-muted; text-style: not bold; }
+    Palette > .command-palette--highlight { color: $c-accent; text-style: bold; }
     """
 
     def on_mount(self) -> None:

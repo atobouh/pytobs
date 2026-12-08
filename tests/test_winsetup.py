@@ -4,22 +4,25 @@ from pypraxis import winsetup
 
 
 def test_fragment_is_valid_terminal_json() -> None:
-    fragment = {"profiles": [winsetup._profile(True)], "schemes": [winsetup._scheme()]}
-    data = json.loads(json.dumps(fragment))
+    from pypraxis.theme import PALETTES
+
+    data = json.loads(json.dumps(winsetup.fragment("Paper", True)))
     profile = data["profiles"][0]
-    assert profile["colorScheme"] == data["schemes"][0]["name"] == winsetup.SCHEME
-    assert profile["font"]["face"].startswith("Geist Mono")
+    assert profile["colorScheme"] == "pypraxis Paper"
+    assert {s["name"] for s in data["schemes"]} == {f"pypraxis {t}" for t in PALETTES}
+    assert profile["font"]["face"].startswith("IBM Plex Mono")
     assert profile["commandline"].startswith('"')  # quoted: user paths can contain spaces
-    scheme = data["schemes"][0]
-    for key in ("background", "foreground", "black", "brightWhite", "cursorColor"):
-        assert scheme[key].startswith("#") and len(scheme[key]) == 7
+    for scheme in data["schemes"]:
+        for key in ("background", "foreground", "black", "brightWhite", "cursorColor", "brightRed"):
+            assert scheme[key].startswith("#") and len(scheme[key]) == 7
 
 
-def test_font_is_bundled() -> None:
+def test_fonts_are_bundled() -> None:
     from pathlib import Path
 
-    font = Path(winsetup.__file__).parent / "assets" / "fonts" / winsetup.FONT_FILE
-    assert font.exists() and font.stat().st_size > 100_000
+    for file in winsetup.FONTS:
+        font = Path(winsetup.__file__).parent / "assets" / "fonts" / file
+        assert font.exists() and font.stat().st_size > 100_000
 
 
 def test_setup_is_a_no_op_off_windows(capsys) -> None:

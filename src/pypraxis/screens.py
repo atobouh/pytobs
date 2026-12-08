@@ -34,12 +34,12 @@ class TextPrompt(ModalScreen[str | None]):
     DEFAULT_CSS = f"""
     TextPrompt {{ {_CARD} }}
     TextPrompt > Vertical {{ {_PANEL} }}
-    TextPrompt #title {{ color: {C.text}; height: 1; }}
-    TextPrompt #hint {{ color: {C.muted}; height: auto; margin-bottom: 1; }}
+    TextPrompt #title {{ color: $c-text; height: 1; }}
+    TextPrompt #hint {{ color: $c-muted; height: auto; margin-bottom: 1; }}
     TextPrompt Input, TextPrompt Input:focus {{
-        border: none; background: {C.overlay}; color: {C.text}; padding: 0 1; height: 1;
+        border: none; background: $c-overlay; color: $c-text; padding: 0 1; height: 1;
     }}
-    TextPrompt #keys {{ color: {C.faint}; height: 1; margin-top: 1; }}
+    TextPrompt #keys {{ color: $c-faint; height: 1; margin-top: 1; }}
     """
     BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
 
@@ -76,8 +76,8 @@ class ConfirmPrompt(ModalScreen[bool]):
     DEFAULT_CSS = f"""
     ConfirmPrompt {{ {_CARD} }}
     ConfirmPrompt > Vertical {{ {_PANEL} }}
-    ConfirmPrompt #title {{ color: {C.text}; height: auto; }}
-    ConfirmPrompt #keys {{ color: {C.faint}; height: 1; margin-top: 1; }}
+    ConfirmPrompt #title {{ color: $c-text; height: auto; }}
+    ConfirmPrompt #keys {{ color: $c-faint; height: 1; margin-top: 1; }}
     """
     BINDINGS = [
         Binding("enter,y", "answer(True)", show=False),
@@ -102,15 +102,15 @@ class OutlineScreen(ModalScreen[int | None]):
 
     DEFAULT_CSS = f"""
     OutlineScreen {{ {_CARD} }}
-    OutlineScreen > Vertical {{ width: 72; max-width: 92%; height: auto; margin-top: 3; background: {C.surface}; padding: 1 2; }}
+    OutlineScreen > Vertical {{ width: 72; max-width: 92%; height: auto; margin-top: 3; background: $c-surface; padding: 1 2; }}
     OutlineScreen Input, OutlineScreen Input:focus {{
-        border: none; background: {C.overlay}; color: {C.text}; padding: 0 1; height: 1; margin-bottom: 1;
+        border: none; background: $c-overlay; color: $c-text; padding: 0 1; height: 1; margin-bottom: 1;
     }}
     OutlineScreen OptionList, OutlineScreen OptionList:focus {{
-        border: none; background: {C.surface}; max-height: 18; padding: 0;
+        border: none; background: $c-surface; max-height: 18; padding: 0;
     }}
-    OutlineScreen OptionList > .option-list--option-highlighted {{ background: {C.overlay}; }}
-    OutlineScreen #keys {{ color: {C.faint}; height: 1; margin-top: 1; }}
+    OutlineScreen OptionList > .option-list--option-highlighted {{ background: $c-overlay; }}
+    OutlineScreen #keys {{ color: $c-faint; height: 1; margin-top: 1; }}
     """
     BINDINGS = [Binding("escape", "cancel", show=False)]
 
@@ -196,7 +196,7 @@ class HelpCard(ModalScreen[None]):
     DEFAULT_CSS = f"""
     HelpCard {{ {_CARD} }}
     HelpCard > Vertical {{ width: 76; max-width: 92%; height: auto; max-height: 80%; margin-top: 3;
-        background: {C.surface}; padding: 1 2; overflow-y: auto; }}
+        background: $c-surface; padding: 1 2; overflow-y: auto; }}
     """
 
     def __init__(self, body) -> None:
@@ -230,14 +230,14 @@ class HelpCard(ModalScreen[None]):
 class FindBar(Horizontal):
     """Find and replace, under the editor."""
 
-    DEFAULT_CSS = f"""
-    FindBar {{ height: 1; display: none; background: {C.surface}; margin-top: 1; }}
-    FindBar.show {{ display: block; }}
-    FindBar Input, FindBar Input:focus {{
-        border: none; height: 1; padding: 0 1; background: {C.overlay}; color: {C.text}; width: 1fr;
-    }}
-    FindBar .label {{ width: auto; color: {C.muted}; padding: 0 1; }}
-    FindBar #findinfo {{ width: auto; min-width: 12; color: {C.muted}; padding: 0 1; }}
+    DEFAULT_CSS = """
+    FindBar { height: 1; display: none; background: $c-surface; margin-top: 1; }
+    FindBar.show { display: block; }
+    FindBar Input, FindBar Input:focus {
+        border: none; height: 1; padding: 0 1; background: $c-overlay; color: $c-text; width: 1fr;
+    }
+    FindBar .label { width: auto; color: $c-muted; padding: 0 1; }
+    FindBar #findinfo { width: auto; min-width: 12; color: $c-muted; padding: 0 1; }
     """
 
     def compose(self) -> ComposeResult:
@@ -255,13 +255,13 @@ class FileTree(DirectoryTree):
     ICON_NODE_EXPANDED = "▾ "
     ICON_FILE = "  "
 
-    DEFAULT_CSS = f"""
-    FileTree {{ width: 30; background: {C.mantle}; color: {C.text}; padding: 1 1; scrollbar-size-vertical: 1; }}
-    FileTree:focus .tree--cursor {{ background: {C.overlay}; }}
-    FileTree .tree--cursor {{ background: {C.surface}; }}
-    FileTree .directory-tree--folder {{ color: {C.accent}; text-style: none; }}
-    FileTree .directory-tree--extension {{ color: {C.muted}; text-style: none; }}
-    FileTree .directory-tree--hidden {{ color: {C.faint}; }}
+    DEFAULT_CSS = """
+    FileTree { width: 30; background: $c-mantle; color: $c-text; padding: 1 1; scrollbar-size-vertical: 1; }
+    FileTree:focus .tree--cursor { background: $c-overlay; }
+    FileTree .tree--cursor { background: $c-surface; }
+    FileTree .directory-tree--folder { color: $c-accent; text-style: none; }
+    FileTree .directory-tree--extension { color: $c-muted; text-style: none; }
+    FileTree .directory-tree--hidden { color: $c-faint; }
     """
     BINDINGS = [
         Binding("n", "act('new')", "New file", show=False),
@@ -280,7 +280,9 @@ class FileTree(DirectoryTree):
         return [
             p
             for p in paths
-            if not p.name.startswith(".") and p.name not in SKIP_NAMES and not p.name.endswith(".pypraxis-tmp")
+            if not p.name.startswith(".")
+            and p.name not in SKIP_NAMES
+            and not p.name.endswith(".pypraxis-tmp")
         ]
 
     def selected_path(self) -> Path:
@@ -299,14 +301,14 @@ class GitScreen(ModalScreen["Path | None"]):
     DEFAULT_CSS = f"""
     GitScreen {{ {_CARD} }}
     GitScreen > Vertical {{ width: 84; max-width: 94%; height: auto; max-height: 90%; margin-top: 2;
-        background: {C.surface}; padding: 1 2; }}
+        background: $c-surface; padding: 1 2; }}
     GitScreen #head {{ height: auto; }}
     GitScreen #files {{ height: auto; max-height: 14; margin: 1 0; overflow-y: auto; }}
     GitScreen Input, GitScreen Input:focus {{
-        border: none; background: {C.overlay}; color: {C.text}; padding: 0 1; height: 1;
+        border: none; background: $c-overlay; color: $c-text; padding: 0 1; height: 1;
     }}
-    GitScreen #keys {{ color: {C.faint}; height: auto; margin-top: 1; }}
-    GitScreen #log {{ color: {C.muted}; height: auto; max-height: 8; margin-top: 1; overflow-y: auto; }}
+    GitScreen #keys {{ color: $c-faint; height: auto; margin-top: 1; }}
+    GitScreen #log {{ color: $c-muted; height: auto; max-height: 8; margin-top: 1; overflow-y: auto; }}
     """
     BINDINGS = [
         Binding("escape", "close", show=False),
@@ -625,13 +627,13 @@ class HistoryScreen(ModalScreen[int | None]):
 
     DEFAULT_CSS = f"""
     HistoryScreen {{ {_CARD} }}
-    HistoryScreen > Vertical {{ width: 84; max-width: 94%; height: auto; margin-top: 3; background: {C.surface}; padding: 1 2; }}
+    HistoryScreen > Vertical {{ width: 84; max-width: 94%; height: auto; margin-top: 3; background: $c-surface; padding: 1 2; }}
     HistoryScreen #title {{ height: auto; margin-bottom: 1; }}
     HistoryScreen OptionList, HistoryScreen OptionList:focus {{
-        border: none; background: {C.surface}; max-height: 18; padding: 0;
+        border: none; background: $c-surface; max-height: 18; padding: 0;
     }}
-    HistoryScreen OptionList > .option-list--option-highlighted {{ background: {C.overlay}; }}
-    HistoryScreen #keys {{ color: {C.faint}; height: auto; margin-top: 1; }}
+    HistoryScreen OptionList > .option-list--option-highlighted {{ background: $c-overlay; }}
+    HistoryScreen #keys {{ color: $c-faint; height: auto; margin-top: 1; }}
     """
     BINDINGS = [Binding("escape", "cancel", show=False)]
 
@@ -664,6 +666,63 @@ class HistoryScreen(ModalScreen[int | None]):
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         self.dismiss(event.option_index)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class ThemeScreen(ModalScreen[str | None]):
+    """Pick a colour theme. The app recolours as you move through the list."""
+
+    DEFAULT_CSS = """
+    ThemeScreen { background: transparent; align: right top; }
+    ThemeScreen > Vertical { width: 64; margin-right: 2; max-width: 92%; height: auto; margin-top: 3; background: $c-surface; padding: 1 2; }
+    ThemeScreen OptionList, ThemeScreen OptionList:focus { border: none; background: $c-surface; padding: 0; height: auto; }
+    ThemeScreen OptionList > .option-list--option-highlighted { background: $c-overlay; }
+    ThemeScreen #keys { color: $c-faint; height: 1; margin-top: 1; }
+    """
+    BINDINGS = [Binding("escape", "cancel", show=False)]
+
+    def __init__(self, names: list[str], current: str, preview) -> None:
+        super().__init__()
+        self.names = names
+        self.current = current
+        self.preview = preview
+
+    def compose(self) -> ComposeResult:
+        with Vertical():
+            yield Static(Text("Theme", style=Style(color=C.text, bold=True)), id="title")
+            yield OptionList(*[Option(self._label(n)) for n in self.names])
+            yield Static("↑↓ try   Enter keep   Esc go back", id="keys")
+
+    @staticmethod
+    def _label(name: str) -> Text:
+        from .theme import NOTES, PALETTES
+
+        p = PALETTES[name]
+        t = Text()
+        for token in ("base", "keyword", "string", "callable", "accent"):
+            t.append("██", style=Style(color=p[token]))
+        t.append(f"  {name:<10}", style=Style(color=C.text))
+        t.append(NOTES.get(name, ""), style=C.muted)
+        return t
+
+    def on_mount(self) -> None:
+        options = self.query_one(OptionList)
+        options.highlighted = self.names.index(self.current) if self.current in self.names else 0
+        options.focus()
+
+    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        name = self.names[event.option_index]
+        self.preview(name)
+        # the labels were drawn with the old palette's text colour
+        options = self.query_one(OptionList)
+        for i, n in enumerate(self.names):
+            options.replace_option_prompt_at_index(i, self._label(n))
+        self.query_one("#title", Static).update(Text("Theme", style=Style(color=C.text, bold=True)))
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(self.names[event.option_index])
 
     def action_cancel(self) -> None:
         self.dismiss(None)

@@ -258,11 +258,11 @@ def render_step(trace: Trace, i: int, source_lines: list[str], width: int) -> Te
 
 
 class TraceView(VerticalScroll, can_focus=True):
-    DEFAULT_CSS = f"""
-    TraceView {{ height: 1fr; background: {C.mantle}; padding-right: 2; display: none;
-                 scrollbar-size-vertical: 1; }}
-    TraceView.show {{ display: block; }}
-    TraceView > Static {{ width: 1fr; height: auto; }}
+    DEFAULT_CSS = """
+    TraceView { height: 1fr; background: $c-mantle; padding-right: 2; display: none;
+                 scrollbar-size-vertical: 1; }
+    TraceView.show { display: block; }
+    TraceView > Static { width: 1fr; height: auto; }
     """
     BINDINGS = [
         Binding("right,l,space", "step(1)", "Next step", show=False),

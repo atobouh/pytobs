@@ -25,14 +25,14 @@ INCOMPLETE_RE = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*|\][^\x07\x1b]*(?:\x1b)?)?\Z
 
 
 class OutputLog(ScrollView, can_focus=True):
-    DEFAULT_CSS = f"""
-    OutputLog {{
-        background: {C.mantle};
-        color: {C.text};
+    DEFAULT_CSS = """
+    OutputLog {
+        background: $c-mantle;
+        color: $c-text;
         scrollbar-size-vertical: 1;
         scrollbar-size-horizontal: 0;
         overflow-x: hidden;
-    }}
+    }
     """
 
     class Jump(Message):

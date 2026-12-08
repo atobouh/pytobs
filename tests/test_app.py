@@ -638,3 +638,24 @@ async def test_cursor_is_drawn_below_a_fold(tmp_path: Path) -> None:
             await pilot.pause()
             assert cursor_drawn_on(y)
             assert not cursor_drawn_on(5 - y)
+
+
+async def test_theme_picker_previews_and_keeps(tmp_path: Path) -> None:
+    app = Pypraxis(path=tmp_path / "t.py", python=sys.executable)
+    async with app.run_test(size=(120, 30)) as pilot:
+        from pypraxis.theme import C
+
+        assert C.name == "Paper"  # the default
+        app.action_pick_theme()
+        await pilot.pause()
+        await pilot.press("down")  # Sumi: previewed at once
+        assert app.editor.theme == "pypraxis-sumi"
+        await pilot.press("escape")  # back to what it was
+        assert C.name == "Paper" and app.editor.theme == "pypraxis-paper"
+        app.action_pick_theme()
+        await pilot.pause()
+        await pilot.press("down", "down", "enter")
+        assert C.name == "Midnight" and app.session.theme == "Midnight"
+    from pypraxis.theme import apply
+
+    apply("Paper")

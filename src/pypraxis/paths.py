@@ -95,6 +95,8 @@ class Session:
     last_file: str | None = None
     cursors: dict[str, list[int]] = field(default_factory=dict)
     open_files: list[str] = field(default_factory=list)
+    theme: str | None = None
+    effects: dict[str, bool] = field(default_factory=dict)
 
     @staticmethod
     def path() -> Path:
@@ -108,6 +110,8 @@ class Session:
                 last_file=data.get("last_file"),
                 cursors=dict(data.get("cursors", {})),
                 open_files=[str(f) for f in data.get("open_files", [])],
+                theme=data.get("theme"),
+                effects={str(k): bool(v) for k, v in dict(data.get("effects", {})).items()},
             )
         except (OSError, ValueError):
             return cls()
@@ -117,7 +121,13 @@ class Session:
         if len(self.cursors) > 200:
             self.cursors = dict(list(self.cursors.items())[-200:])
         try:
-            payload = {"last_file": self.last_file, "cursors": self.cursors, "open_files": self.open_files}
+            payload = {
+                "last_file": self.last_file,
+                "cursors": self.cursors,
+                "open_files": self.open_files,
+                "theme": self.theme,
+                "effects": self.effects,
+            }
             atomic_write(self.path(), json.dumps(payload))
         except OSError:
             pass

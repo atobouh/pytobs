@@ -1,8 +1,8 @@
 """One-time Windows integration, run with `pypraxis --setup`.
 
 Everything is per-user (no admin rights) and reversible with `pypraxis --uninstall`:
-  1. installs the Geist Mono font for the current user
-  2. adds a "pypraxis" profile and the Sumi colour scheme to Windows Terminal (a JSON fragment)
+  1. installs the IBM Plex Mono font (regular, italic, bold) for the current user
+  2. adds a "pypraxis" profile and one colour scheme per theme to Windows Terminal (a JSON fragment)
   3. adds "Edit with pypraxis" to the right-click menu for .py files
   4. adds a pypraxis shortcut to the Start menu
 """
@@ -16,11 +16,22 @@ import subprocess
 import sys
 from pathlib import Path
 
-FONT_FILE = "GeistMono[wght].ttf"
-FONT_NAME = "Geist Mono"
-FONT_REG_NAME = "Geist Mono (TrueType)"
+FONT_NAME = "IBM Plex Mono"
+# file -> name Windows lists it under
+FONTS = {
+    "IBMPlexMono-Regular.ttf": "IBM Plex Mono (TrueType)",
+    "IBMPlexMono-Italic.ttf": "IBM Plex Mono Italic (TrueType)",
+    "IBMPlexMono-Bold.ttf": "IBM Plex Mono Bold (TrueType)",
+    "IBMPlexMono-BoldItalic.ttf": "IBM Plex Mono Bold Italic (TrueType)",
+}
+OLD_FONT_REG_NAMES = ["Geist Mono (TrueType)"]  # what older versions installed
 PROFILE_GUID = "{5b0f6a4e-3c1d-4f8e-9a2b-7d1e0c6f9a31}"
-SCHEME = "pypraxis Sumi"
+
+
+def scheme_name(theme: str) -> str:
+    return f"pypraxis {theme}"
+
+
 MENU_KEY = r"Software\Classes\SystemFileAssociations\.py\shell\pypraxis"
 
 
@@ -32,8 +43,8 @@ def _fragment_path() -> Path:
     return _local() / "Microsoft" / "Windows Terminal" / "Fragments" / "pypraxis" / "pypraxis.json"
 
 
-def _font_dest() -> Path:
-    return _local() / "Microsoft" / "Windows" / "Fonts" / FONT_FILE
+def _font_dir() -> Path:
+    return _local() / "Microsoft" / "Windows" / "Fonts"
 
 
 def _start_menu_link() -> Path:
@@ -53,42 +64,69 @@ def _wt() -> str | None:
     return shutil.which("wt") or shutil.which("wt.exe")
 
 
-def _scheme() -> dict:
+def _scheme(theme: str) -> dict:
+    """A Windows Terminal colour scheme built from a pypraxis theme."""
+    from .theme import PALETTES, is_dark, mix
+
+    p = PALETTES[theme]
+    dark = is_dark(theme)
     return {
-        "name": SCHEME,
-        "background": "#1F1F28",
-        "foreground": "#DCD7BA",
-        "cursorColor": "#7E9CD8",
-        "selectionBackground": "#363646",
-        "black": "#16161D",
-        "red": "#E46876",
-        "green": "#98BB6C",
-        "yellow": "#E6C384",
-        "blue": "#7E9CD8",
-        "purple": "#957FB8",
-        "cyan": "#7FB4CA",
-        "white": "#C8C093",
-        "brightBlack": "#727169",
-        "brightRed": "#FF5D62",
-        "brightGreen": "#98BB6C",
-        "brightYellow": "#E6C384",
-        "brightBlue": "#7FB4CA",
-        "brightPurple": "#938AA9",
-        "brightCyan": "#7AA89F",
-        "brightWhite": "#DCD7BA",
+        "name": scheme_name(theme),
+        "background": p["base"],
+        "foreground": p["text"],
+        "cursorColor": p["accent"],
+        "selectionBackground": p["overlay"],
+        "black": p["surface"] if dark else p["text"],
+        "red": p["error"],
+        "green": p["ok"],
+        "yellow": p["warn"],
+        "blue": p["callable"],
+        "purple": p["keyword"],
+        "cyan": p["accent"],
+        "white": p["muted"] if dark else p["overlay"],
+        "brightBlack": p["faint"] if dark else p["muted"],
+        "brightRed": mix(p["error"], p["text"], 0.2),
+        "brightGreen": mix(p["ok"], p["text"], 0.2),
+        "brightYellow": mix(p["warn"], p["text"], 0.2),
+        "brightBlue": mix(p["callable"], p["text"], 0.2),
+        "brightPurple": mix(p["keyword"], p["text"], 0.2),
+        "brightCyan": mix(p["accent"], p["text"], 0.2),
+        "brightWhite": p["text"] if dark else p["base"],
     }
 
 
-def _profile(font_ok: bool) -> dict:
+def fragment(theme: str, font_ok: bool) -> dict:
+    from .theme import PALETTES
+
+    return {"profiles": [_profile(theme, font_ok)], "schemes": [_scheme(t) for t in PALETTES]}
+
+
+def sync_theme(theme: str) -> None:
+    """Point the Windows Terminal profile at the theme chosen inside pypraxis (next window)."""
+    path = _fragment_path()
+    if sys.platform != "win32" or not path.exists():
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        font_ok = FONT_NAME in json.dumps(data.get("profiles", []))
+        path.write_text(json.dumps(fragment(theme, font_ok), indent=2), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+
+
+def _profile(theme: str, font_ok: bool) -> dict:
+    from .theme import PALETTES
+
     return {
         "guid": PROFILE_GUID,
         "name": "pypraxis",
         "commandline": _exe(),
         "startingDirectory": "%USERPROFILE%",
-        "colorScheme": SCHEME,
+        "colorScheme": scheme_name(theme),
         "font": {
             "face": f"{FONT_NAME}, Cascadia Mono" if font_ok else "Cascadia Mono",
             "size": 11,
+            "weight": "normal",
             "cellHeight": "1.3",
         },
         "padding": "18, 14, 18, 10",
@@ -97,7 +135,9 @@ def _profile(font_ok: bool) -> dict:
         "scrollbarState": "hidden",
         "suppressApplicationTitle": True,
         "tabTitle": "pypraxis",
-        "tabColor": "#1F1F28",
+        "tabColor": PALETTES[theme]["base"],
+        "opacity": 88,  # with the glass effect on, the editor shows the blurred desktop
+        "useAcrylic": True,
         "hidden": False,
     }
 
@@ -105,18 +145,22 @@ def _profile(font_ok: bool) -> dict:
 def _install_font() -> bool:
     import winreg  # type: ignore[import-not-found]
 
-    src = Path(__file__).parent / "assets" / "fonts" / FONT_FILE
-    dest = _font_dest()
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if not dest.exists():
-        shutil.copyfile(src, dest)
+    folder = _font_dir()
+    folder.mkdir(parents=True, exist_ok=True)
     key = r"Software\Microsoft\Windows NT\CurrentVersion\Fonts"
+    added = []
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
-        winreg.SetValueEx(k, FONT_REG_NAME, 0, winreg.REG_SZ, str(dest))
+        for file, reg_name in FONTS.items():
+            dest = folder / file
+            if not dest.exists():
+                shutil.copyfile(Path(__file__).parent / "assets" / "fonts" / file, dest)
+            winreg.SetValueEx(k, reg_name, 0, winreg.REG_SZ, str(dest))
+            added.append(dest)
     try:  # make the font available to running apps without a sign-out
         import ctypes
 
-        ctypes.windll.gdi32.AddFontResourceW(str(dest))  # type: ignore[attr-defined]
+        for dest in added:
+            ctypes.windll.gdi32.AddFontResourceW(str(dest))  # type: ignore[attr-defined]
         HWND_BROADCAST, WM_FONTCHANGE = 0xFFFF, 0x001D
         ctypes.windll.user32.SendMessageTimeoutW(  # type: ignore[attr-defined]
             HWND_BROADCAST, WM_FONTCHANGE, 0, 0, 0x0002, 1000, None
@@ -171,12 +215,14 @@ def setup() -> int:
     except Exception as exc:
         font_ok = False
         steps.append(f"font        skipped ({exc}); using Cascadia Mono")
-    fragment = _fragment_path()
-    fragment.parent.mkdir(parents=True, exist_ok=True)
-    fragment.write_text(
-        json.dumps({"profiles": [_profile(font_ok)], "schemes": [_scheme()]}, indent=2),
-        encoding="utf-8",
-    )
+    from .paths import Session
+    from .theme import DEFAULT_THEME, PALETTES
+
+    theme = Session.load().theme or DEFAULT_THEME
+    theme = theme if theme in PALETTES else DEFAULT_THEME
+    path = _fragment_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(fragment(theme, font_ok), indent=2), encoding="utf-8")
     steps.append("terminal    'pypraxis' profile added to Windows Terminal")
     try:
         _install_menu()
@@ -203,11 +249,11 @@ def uninstall() -> int:
         return 0
     import winreg  # type: ignore[import-not-found]
 
-    fragment = _fragment_path()
-    if fragment.exists():
-        fragment.unlink()
+    path = _fragment_path()
+    if path.exists():
+        path.unlink()
         try:
-            fragment.parent.rmdir()
+            path.parent.rmdir()
         except OSError:
             pass
     for key in (MENU_KEY + r"\command", MENU_KEY):
@@ -222,12 +268,16 @@ def uninstall() -> int:
             0,
             winreg.KEY_SET_VALUE,
         ) as k:
-            winreg.DeleteValue(k, FONT_REG_NAME)
+            for reg_name in [*FONTS.values(), *OLD_FONT_REG_NAMES]:
+                try:
+                    winreg.DeleteValue(k, reg_name)
+                except OSError:
+                    pass
     except OSError:
         pass
     link = _start_menu_link()
     if link.exists():
         link.unlink()
     print("pypraxis integration removed. The font file stays until you sign out;")
-    print(f"delete it from {_font_dest().parent} if you like. Remove the app with: uv tool uninstall pypraxis")
+    print(f"delete it from {_font_dir()} if you like. Remove the app with: uv tool uninstall pypraxis")
     return 0
