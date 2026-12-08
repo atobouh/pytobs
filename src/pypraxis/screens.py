@@ -726,3 +726,43 @@ class ThemeScreen(ModalScreen[str | None]):
 
     def action_cancel(self) -> None:
         self.dismiss(None)
+
+
+class EffectsScreen(ModalScreen[list[str] | None]):
+    """Tick the visual effects you want. Space toggles, Enter keeps."""
+
+    DEFAULT_CSS = """
+    EffectsScreen > Vertical { width: 56; max-width: 92%; height: auto; margin-top: 3; background: $c-surface; padding: 1 2; }
+    EffectsScreen { align: center top; }
+    EffectsScreen SelectionList, EffectsScreen SelectionList:focus { border: none; background: $c-surface; height: auto; padding: 0; }
+    EffectsScreen #keys { color: $c-faint; height: 1; margin-top: 1; }
+    """
+    BINDINGS = [Binding("escape", "cancel", show=False), Binding("enter", "keep", show=False, priority=True)]
+
+    def __init__(self, names: dict[str, str], current: dict[str, bool]) -> None:
+        super().__init__()
+        self.names = names
+        self.current = current
+
+    def compose(self) -> ComposeResult:
+        from textual.widgets import SelectionList
+
+        with Vertical():
+            yield Static(Text("Effects", style=Style(color=C.text, bold=True)))
+            yield SelectionList[str](
+                *[(label, key, self.current.get(key, True)) for key, label in self.names.items()]
+            )
+            yield Static("Space switch   Enter keep   Esc go back", id="keys")
+
+    def on_mount(self) -> None:
+        from textual.widgets import SelectionList
+
+        self.query_one(SelectionList).focus()
+
+    def action_keep(self) -> None:
+        from textual.widgets import SelectionList
+
+        self.dismiss(list(self.query_one(SelectionList).selected))
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)

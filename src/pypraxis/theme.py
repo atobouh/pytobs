@@ -183,6 +183,22 @@ def heat_shades() -> list[str]:
     return [C.overlay, *(mix(C.overlay, C.accent, t) for t in (0.3, 0.55, 0.8)), C.accent]
 
 
+def ansi(n: int) -> str:
+    """The theme's version of terminal colour n (0-15), as Windows Terminal shows it."""
+    base = [
+        C.surface if C.dark else C.text,
+        C.error,
+        C.ok,
+        C.warn,
+        C.callable,
+        C.keyword,
+        C.accent,
+        C.muted if C.dark else C.overlay,
+    ]
+    colour = base[n % 8]
+    return mix(colour, C.text, 0.2) if n >= 8 else colour
+
+
 def apply(name: str) -> str:
     """Make `name` the current palette (unknown names fall back to the default)."""
     if name not in PALETTES:
@@ -287,6 +303,8 @@ def _syntax(italic: bool) -> dict[str, Style]:
     for name in ("number", "float", "boolean", "constant.builtin", "constant"):
         syntax[name] = _style(C.constant)
     syntax["comment"] = Style(color=C.muted, italic=True)
+    for i, colour in enumerate(C.brackets):
+        syntax[f"pypraxis.bracket{i}"] = Style(color=colour)
     syntax["pypraxis.match"] = Style(bgcolor=C.match)
     syntax["pypraxis.match.current"] = Style(bgcolor=C.warn, color=C.base)
     return syntax

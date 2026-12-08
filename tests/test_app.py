@@ -659,3 +659,31 @@ async def test_theme_picker_previews_and_keeps(tmp_path: Path) -> None:
     from pypraxis.theme import apply
 
     apply("Paper")
+
+
+async def test_effects_draw_and_switch_off(tmp_path: Path) -> None:
+    script = tmp_path / "fx.py"
+    script.write_text("def f(x):\n    return [(x)]\n" + "".join(f"y{i} = {i}\n" for i in range(40)))
+    app = Pypraxis(path=script, python=sys.executable)
+    async with app.run_test(size=(100, 20)) as pilot:
+        await pilot.pause(0.3)
+        ed = app.editor
+        from pypraxis.theme import C
+
+        def colours(y: int) -> set:
+            return {str(s.style.color.name) for s in ed.render_line(y) if s.style and s.style.color}
+
+        assert C.brackets[1].lower() in colours(1)  # [ is one level deep
+        ed.set_git_base(script.read_text().replace("return [(x)]", "return x"))
+        assert ed.changes == {1: "change"}
+        assert any(s.text == "▎" for s in ed.render_line(1))
+        ed.move_cursor((1, 6))
+        await pilot.press("f11")
+        assert ed.focus_mode and app.screen.has_class("no-output")
+        dimmed = [s for s in ed.render_line(5) if s.text.strip() and s.style.color]
+        assert all(s.style.color.name.lower() == C.faint.lower() for s in dimmed[1:])
+        await pilot.press("f11")
+        assert not app.screen.has_class("no-output")
+        app.session.effects = {"rainbow": False}
+        app.apply_effects()
+        assert C.brackets[1].lower() not in colours(1)

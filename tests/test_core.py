@@ -235,3 +235,16 @@ def test_settings_carry_over_from_pytobs(tmp_path, monkeypatch) -> None:
     paths.migrate_from_pytobs()
     assert (paths.data_dir() / "stats.json").exists()
     assert paths.Config.load().autosave is False
+
+
+def test_looks_helpers() -> None:
+    from pypraxis.looks import bracket_depths, colour_spans, enclosing_blocks, line_changes
+
+    lines = ["class K:", "    def a(self):", '        f(g[1], "(")  # (', "", "x = 1"]
+    assert bracket_depths(lines, 4)[2] == [(9, 0), (11, 1), (13, 1), (19, 0)]  # strings and comments skipped
+    assert enclosing_blocks(lines, 2) == [0, 1]
+    assert enclosing_blocks(lines, 4) == []
+    spans = colour_spans('Panel("[bold red]hi", border_style="blue", title="hello")')
+    assert [(s, e) for s, e, _ in spans] == [(13, 16), (36, 40)]
+    assert spans[0][2] == "ansi:1"  # rich's red: shown with the theme's red
+    assert line_changes("a\nb\nc\n", "a\nB\nc\nd\n") == {1: "change", 3: "add"}

@@ -19,13 +19,46 @@ from . import learn
 from .editor_text import indent_of
 from .folding import FoldedDocument, block_end
 from .lint import Diagnostic
-from .theme import C, G, editor_theme, theme_id
+from .looks import bracket_depths, colour_spans, enclosing_blocks, line_changes, readable_on
+from .theme import C, G, ansi, editor_theme, mix, theme_id
+
+# visual effects, each can be switched off from Ctrl+K > Effects
+EFFECTS = {
+    "rainbow": "Rainbow brackets",
+    "scope": "Current block glow",
+    "sticky": "Sticky header",
+    "lens": "Problems at the end of the line",
+    "chips": "Colour chips for rich",
+    "gitmarks": "Changed-line marks",
+    "scrollmap": "Map in the scrollbar",
+    "italic": "Italic keywords",
+}
 
 PAIRS = {"(": ")", "[": "]", "{": "}", '"': '"', "'": "'"}
 CLOSERS = {")", "]", "}"}
 DEDENT_RE = re.compile(r"^\s*(return|pass|break|continue|raise)\b")
 WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*$")
 INDENT = 4
+
+
+def _paint(strip: Strip, x0: int, x1: int, style: Style) -> Strip:
+    """Add `style` to the cells x0..x1 (clipped to the strip), keeping the text."""
+    x0, x1 = max(0, x0), min(strip.cell_length, x1)
+    if x1 <= x0:
+        return strip
+    middle = Strip([Segment(seg.text, (seg.style or Style()) + style) for seg in strip.crop(x0, x1)])
+    return Strip.join([strip.crop(0, x0), middle, strip.crop(x1)])
+
+
+def _put(strip: Strip, x: int, text: str, style: Style) -> Strip:
+    """Draw `text` at x whatever is there, keeping the background."""
+    if x < 0 or x + len(text) > strip.cell_length:
+        return strip
+    under = list(strip.crop(x, x + 1))
+    base = under[0].style if under and under[0].style else Style()
+    return Strip.join(
+        [strip.crop(0, x), Strip([Segment(text, base + style)], len(text)), strip.crop(x + len(text))]
+    )
 
 
 def _overlay(strip: Strip, x: int, text: str, style: Style) -> Strip:
@@ -58,6 +91,14 @@ class CodeEditor(TextArea):
     # set before TextArea.__init__ loads the first document
     folds: dict[int, int] = {}  # fold header row -> last hidden row
     matches: list[tuple[int, int, int]] = []  # find results: (row, start, end)
+    effects: dict[str, bool] = {}  # replaced per instance in __init__
+    focus_mode = False
+    git_base: str | None = None
+    changes: dict[int, str] = {}
+    _edits = 0
+    _scope_cache = None
+    _bracket_cache = None
+    _map_cache = None
     match_index = -1
 
     class Typed(Message):
@@ -93,7 +134,14 @@ class CodeEditor(TextArea):
             show_line_numbers=True,
             **kwargs,
         )
-        self.italic_keywords = True
+        self.effects: dict[str, bool] = dict.fromkeys(EFFECTS, True)
+        self.focus_mode = False  # F11: dim everything outside the block you're in
+        self.git_base: str | None = None  # the file as in the last commit
+        self.changes: dict[int, str] = {}
+        self._edits = 0
+        self._scope_cache: tuple[tuple[int, int], tuple[int, int] | None, list[int]] | None = None
+        self._bracket_cache: tuple[int, dict[int, list[tuple[int, int]]]] | None = None
+        self._map_cache: tuple[tuple, dict[int, str]] | None = None
         self.restyle()
         self.cursor_blink = False
         self.indent_width = INDENT
@@ -119,9 +167,29 @@ class CodeEditor(TextArea):
         info = self.wrapped_document._offset_to_line_info
         offset = y + int(self.scroll_offset.y)
         if offset >= len(info):
-            return strip
+            return self._scrollmap(strip, y)
         row = info[offset][0]
+        fx = self.effects
+        if fx.get("sticky") and y == 0 and offset > 0:
+            sticky = self._sticky(row, strip.cell_length)
+            if sticky is not None:
+                return self._scrollmap(sticky, y)
         strip = self._decorate(strip, row)
+        if fx.get("chips"):
+            strip = self._chips(strip, row)
+        if fx.get("lens") and row in self.diagnostics and row not in self.folds:
+            strip = self._lens(strip, row)
+        if self.focus_mode:
+            scope = self._scope()
+            if scope is not None and not (scope[0] <= row <= scope[1]):
+                strip = _paint(
+                    strip, self.gutter_width, strip.cell_length, Style(color=C.faint, italic=False)
+                )
+        if fx.get("gitmarks") and row in self.changes:
+            kind = self.changes[row]
+            colour = {"add": C.ok, "change": C.warn}.get(kind, C.error)
+            strip = _put(strip, self.gutter_width - 1, "▁" if kind == "delete" else "▎", Style(color=colour))
+        strip = self._scrollmap(strip, y)
         marker = None
         glyph = G.dot
         if row == self.trace_line:
@@ -141,9 +209,115 @@ class CodeEditor(TextArea):
         rest = strip.crop(1, strip.cell_length)
         return Strip.join([Strip([Segment(glyph, marker)], 1), rest])
 
+    # ── effects ──────────────────────────────────────────────────────────────
+
+    def _scope(self) -> tuple[int, int] | None:
+        """(header row, last row) of the innermost block around the cursor."""
+        return self._scope_info()[0]
+
+    def _scope_info(self) -> tuple[tuple[int, int] | None, list[int]]:
+        key = (self.cursor_location[0], self._edits)
+        if self._scope_cache is None or self._scope_cache[0] != key:
+            lines = self.document.lines
+            headers = enclosing_blocks(lines, key[0])
+            scope = None
+            if headers:
+                end = block_end(lines, headers[-1])
+                if end is not None:
+                    scope = (headers[-1], end)
+            self._scope_cache = (key, scope, headers)
+        return self._scope_cache[1], self._scope_cache[2]
+
+    def _sticky(self, top_row: int, width: int) -> Strip | None:
+        """Names of the blocks the top line sits in, pinned over the first row."""
+        headers = [h for h in enclosing_blocks(self.document.lines, top_row) if h < top_row]
+        if not headers:
+            return None
+        bg = mix(C.base, C.accent, 0.12)
+        segs = [Segment(" " * self.gutter_width, Style(bgcolor=bg))]
+        used = self.gutter_width
+        for i, h in enumerate(headers[-3:]):
+            text = self.document[h].strip().rstrip(":")
+            if len(text) > 44:
+                text = text[:43] + "…"
+            word, _, rest = text.partition(" ")
+            parts = [
+                (word + " ", Style(color=C.keyword, bgcolor=bg, italic=True)),
+                (rest, Style(color=C.text, bgcolor=bg)),
+            ]
+            if i:
+                parts.insert(0, ("  ›  ", Style(color=C.faint, bgcolor=bg)))
+            for t, st in parts:
+                t = t[: max(0, width - used)]
+                if t:
+                    segs.append(Segment(t, st))
+                    used += len(t)
+        if used < width:
+            segs.append(
+                Segment(
+                    " " * (width - used), Style(bgcolor=bg, underline=True, color=mix(C.base, C.accent, 0.35))
+                )
+            )
+        return Strip(segs, width)
+
+    def _chips(self, strip: Strip, row: int) -> Strip:
+        """Colour words inside strings ("red", "[bold blue]", "#ff8800") painted in their colour."""
+        line = self.document[row]
+        if '"' not in line and "'" not in line:
+            return strip
+        left = self.gutter_width - int(self.scroll_offset.x)
+        for start, end, colour in colour_spans(line):
+            hex_ = ansi(int(colour[5:])) if colour.startswith("ansi:") else colour
+            style = Style(bgcolor=hex_, color=readable_on(hex_), italic=False)
+            x0 = max(left + start, self.gutter_width)
+            strip = _paint(strip, x0, left + end, style)
+        return strip
+
+    def _lens(self, strip: Strip, row: int) -> Strip:
+        """The ruff message, dimmed, after the end of the line."""
+        diag = self.diagnostics[row]
+        x = self.gutter_width - int(self.scroll_offset.x) + len(self.document[row]) + 3
+        room = strip.cell_length - x - 2
+        if room < 12:
+            return strip
+        text = f"{G.dot} {diag.message}"
+        if len(text) > room:
+            text = text[: room - 1] + "…"
+        return _overlay(strip, x, text, Style(color=C.error if diag.error else C.warn, italic=True, dim=True))
+
+    def _scrollmap(self, strip: Strip, y: int) -> Strip:
+        """Problems and find results as marks in the rightmost column, like a tiny map."""
+        if not self.effects.get("scrollmap"):
+            return strip
+        height = self.scrollable_content_region.height
+        total = max(1, self.document.line_count)
+        key = (total, height, id(self.diagnostics), len(self.matches), self._edits, C.name)
+        if self._map_cache is None or self._map_cache[0] != key:
+            marks: dict[int, str] = {}
+            if total > height:  # nothing to map when the whole file fits
+                for r, _s, _e in self.matches:
+                    marks[min(height - 1, r * height // total)] = C.accent
+                for r, d in self.diagnostics.items():
+                    marks[min(height - 1, r * height // total)] = C.error if d.error else C.warn
+            self._map_cache = (key, marks)
+        colour = self._map_cache[1].get(y)
+        if colour is None:
+            return strip
+        return _put(strip, strip.cell_length - 1, "▐", Style(color=colour))
+
+    def set_git_base(self, text: str | None) -> None:
+        self.git_base = text
+        self.update_changes()
+
+    def update_changes(self) -> None:
+        changes = line_changes(self.git_base, self.text) if self.git_base is not None else {}
+        if changes != self.changes:
+            self.changes = changes
+            self.refresh()
+
     def restyle(self) -> None:
         """Pick up the current palette (after a theme change)."""
-        self.register_theme(editor_theme(self.italic_keywords))
+        self.register_theme(editor_theme(self.effects.get("italic", True)))
         self.theme = theme_id(C.name)
         self._line_cache.clear()
         if self.is_mounted:
@@ -155,11 +329,17 @@ class CodeEditor(TextArea):
         line = self.document[row]
         left = self.gutter_width - int(self.scroll_offset.x)
         guide = Style(color=C.guide)
+        glow_col = -1
+        if self.effects.get("scope"):
+            scope, headers = self._scope_info()
+            if scope is not None and scope[0] < row <= scope[1]:
+                glow_col = indent_of(self.document[scope[0]])
         if line.strip():
             cursor = self.cursor_location
             for col in range(0, indent_of(line), INDENT):
                 if (row, col) != cursor:
-                    strip = _overlay(strip, left + col, "│", guide)
+                    style = Style(color=C.accent) if col == glow_col else guide
+                    strip = _overlay(strip, left + col, "│", style)
         if row in self.folds:
             hidden = self.folds[row] - row
             note = f"⋯ {hidden} line{'s' if hidden != 1 else ''}"
@@ -183,6 +363,20 @@ class CodeEditor(TextArea):
                 name = "pypraxis.match.current" if i == self.match_index else "pypraxis.match"
                 b0, b1 = len(text[:start].encode()), len(text[:end].encode())
                 highlights[row].append((b0, b1, name))
+        if self.effects.get("rainbow"):
+            if self._bracket_cache is None or self._bracket_cache[0] != self._edits:
+                self._bracket_cache = (
+                    self._edits,
+                    bracket_depths(self.document.lines, self.document.line_count),
+                )
+            for row, found in self._bracket_cache[1].items():
+                if lo <= row < hi:
+                    text = self.document[row]
+                    for col, depth in found:
+                        b0 = len(text[:col].encode())
+                        highlights[row].append(
+                            (b0, b0 + len(text[col].encode()), f"pypraxis.bracket{depth % 3}")
+                        )
         if not self._highlight_query:
             return
         captures = self.document.query_syntax_tree(self._highlight_query, (lo, 0), (hi, 0))
@@ -246,6 +440,7 @@ class CodeEditor(TextArea):
     # ── folding ──────────────────────────────────────────────────────────────
 
     def _set_document(self, text: str, language: str | None) -> None:
+        self._edits += 1  # new text: bracket depths, block and map are recomputed
         super()._set_document(text, language)
         self.folds = {}
         self.matches = []
@@ -419,6 +614,7 @@ class CodeEditor(TextArea):
 
     def edit(self, edit):
         result = super().edit(edit)
+        self._edits += 1
         if self.folds:
             top, bottom = edit.top[0], edit.bottom[0]
             delta = result.end_location[0] - bottom

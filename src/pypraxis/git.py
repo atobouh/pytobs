@@ -198,3 +198,9 @@ async def file_history(root: Path, file: Path, limit: int = 60) -> list[Version]
 async def file_at(root: Path, version: Version) -> str | None:
     res = await run(["show", f"{version.sha}:{version.path}"], root, strip=False)
     return res.out.replace("\r\n", "\n") if res.ok else None
+
+
+async def head_text(file: Path) -> str | None:
+    """The file as it is in the last commit, or None (new file, no commits, not a repository)."""
+    res = await run(["show", f"HEAD:./{file.name}"], file.parent, strip=False)
+    return res.out.replace("\r\n", "\n") if res.ok else None

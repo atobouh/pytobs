@@ -32,7 +32,7 @@ from textual.widgets.text_area import Selection
 
 from . import explain, git, learn, lint, packages, tracebacks
 from .completion.client import CompletionClient
-from .editor import CodeEditor
+from .editor import EFFECTS, CodeEditor
 from .editor_text import find_all, outline, rename_symbol, word_at
 from .env import Interpreter, find_interpreter, interpreter_version
 from .output import OutputLog
@@ -45,6 +45,7 @@ from .screens import (
     GitScreen,
     HelpCard,
     HistoryScreen,
+    EffectsScreen,
     OutlineScreen,
     ThemeScreen,
     TextPrompt,
@@ -265,6 +266,7 @@ class Pypraxis(App[None]):
         Binding("ctrl+l", "clear_output", "Clear output", priority=True),
         Binding("ctrl+b", "toggle_layout", "Layout", priority=True),
         Binding("ctrl+j", "toggle_output", "Hide output", priority=True),
+        Binding("f11", "focus_mode", "Focus mode", priority=True),
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
 
@@ -371,6 +373,7 @@ class Pypraxis(App[None]):
                 pass
 
     def on_mount(self) -> None:
+        self.apply_effects()
         wanted = self.file_path
         restore = [Path(f) for f in self.session.open_files if Path(f).is_file()][-MAX_RESTORED_TABS:]
         last = Path(self.session.last_file) if self.session.last_file else None
@@ -839,6 +842,10 @@ class Pypraxis(App[None]):
             return
         self.git_status = await git.status(self.project_dir())
         self._render_status()
+        path = self.file_path
+        base = await git.head_text(path) if path is not None and self.git_status.root else None
+        if path == self.file_path:
+            self.editor.set_git_base(base)
 
     # ── files sidebar ────────────────────────────────────────────────────────
 
@@ -1435,6 +1442,8 @@ class Pypraxis(App[None]):
         if self.cfg.autosave:
             self._debounce("autosave", 1.0, self.save)
         self.schedule_lint(0.5)
+        if self.editor.git_base is not None:
+            self._debounce("changes", 0.3, self.editor.update_changes)
         if self.query_one(FindBar).has_class("show"):
             self._debounce("find", 0.15, partial(self._find_update, False))
 
@@ -2241,6 +2250,34 @@ class Pypraxis(App[None]):
             from . import winsetup
 
             winsetup.sync_theme(name)  # Windows Terminal padding and new tabs follow it
+
+    def apply_effects(self) -> None:
+        editor = self.editor
+        for key in EFFECTS:
+            editor.effects[key] = self.session.effects.get(key, True)
+        editor._bracket_cache = None
+        editor.restyle()
+
+    def action_effects(self) -> None:
+        def done(chosen: list[str] | None) -> None:
+            if chosen is None:
+                return
+            self.session.effects = {k: k in chosen for k in EFFECTS}
+            self.session.save()
+            self.apply_effects()
+
+        self.push_screen(EffectsScreen(EFFECTS, self.editor.effects), done)
+
+    def action_focus_mode(self) -> None:
+        editor = self.editor
+        editor.focus_mode = not editor.focus_mode
+        if editor.focus_mode:
+            self._output_was_hidden = self.screen.has_class("no-output")
+            self.screen.add_class("no-output")
+        elif not getattr(self, "_output_was_hidden", False):
+            self.screen.remove_class("no-output")
+        editor.refresh()
+        self.notify("Focus mode: F11 to leave" if editor.focus_mode else "Focus mode off", timeout=1.5)
 
     def action_pick_theme(self) -> None:
         start = C.name
