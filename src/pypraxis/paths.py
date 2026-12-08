@@ -96,6 +96,7 @@ class Session:
     cursors: dict[str, list[int]] = field(default_factory=dict)
     open_files: list[str] = field(default_factory=list)
     theme: str | None = None
+    recent: list[str] = field(default_factory=list)  # most recent first
     effects: dict[str, bool] = field(default_factory=dict)
 
     @staticmethod
@@ -111,6 +112,7 @@ class Session:
                 cursors=dict(data.get("cursors", {})),
                 open_files=[str(f) for f in data.get("open_files", [])],
                 theme=data.get("theme"),
+                recent=[str(f) for f in data.get("recent", [])][:12],
                 effects={str(k): bool(v) for k, v in dict(data.get("effects", {})).items()},
             )
         except (OSError, ValueError):
@@ -126,6 +128,7 @@ class Session:
                 "cursors": self.cursors,
                 "open_files": self.open_files,
                 "theme": self.theme,
+                "recent": self.recent,
                 "effects": self.effects,
             }
             atomic_write(self.path(), json.dumps(payload))

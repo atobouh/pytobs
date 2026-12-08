@@ -766,3 +766,71 @@ class EffectsScreen(ModalScreen[list[str] | None]):
 
     def action_cancel(self) -> None:
         self.dismiss(None)
+
+
+LOGO = "█▀█ █▄█ █▀█ █▀█ ▄▀█ ▀▄▀ █ █▀\n█▀▀  █  █▀▀ █▀▄ █▀█ █ █ █ ▄█"
+
+
+class StartScreen(ModalScreen[str | None]):
+    """Shown when pypraxis opens without a file: recent files, your streak, the main keys."""
+
+    DEFAULT_CSS = """
+    StartScreen { align: center middle; }
+    StartScreen > Vertical { width: 60; max-width: 94%; height: auto; background: $c-surface; padding: 1 3; }
+    StartScreen #logo { width: 100%; content-align: center middle; margin-bottom: 1; }
+    StartScreen OptionList, StartScreen OptionList:focus { border: none; background: $c-surface; height: auto; max-height: 10; padding: 0; }
+    StartScreen OptionList > .option-list--option-highlighted { background: $c-overlay; }
+    StartScreen #streak, StartScreen #keys { width: 100%; content-align: center middle; margin-top: 1; }
+    """
+    BINDINGS = [
+        Binding("escape", "close", show=False),
+        Binding("ctrl+n", "new", show=False, priority=True),
+    ]
+
+    def __init__(self, recent: list[Path], summary) -> None:
+        super().__init__()
+        self.recent = recent
+        self.summary = summary
+
+    def compose(self) -> ComposeResult:
+        from .theme import heat_shades
+        from .stats import level
+
+        logo = Text(LOGO, style=Style(color=C.accent, bold=True), justify="center")
+        logo.append("\na calm place to write Python", style=Style(color=C.muted, bold=False))
+        options = []
+        for path in self.recent:
+            t = Text(no_wrap=True, overflow="ellipsis")
+            t.append(f"{path.name[:24]:<26}", style=C.callable)
+            folder = short(path.parent)
+            t.append(folder if len(folder) <= 26 else "…" + folder[-25:], style=C.muted)
+            options.append(Option(t, id=str(path)))
+        new = Text("+ new file", style=C.text)
+        new.append("   Ctrl+N", style=C.faint)
+        options.append(Option(new, id="new"))
+        shades = heat_shades()
+        streak = Text(justify="center")
+        days = [runs for week in zip(*self.summary.heat, strict=False) for runs in week][-28:]
+        for runs in days:
+            streak.append("■", style=Style(color=shades[level(runs)]))
+        n = self.summary.streak
+        streak.append(f"\n{n}-day streak" if n else "\nrun something today to start a streak", style=C.muted)
+        with Vertical():
+            yield Static(logo, id="logo")
+            yield OptionList(*options)
+            yield Static(streak, id="streak")
+            yield Static(
+                Text("Enter open   Ctrl+P find a file   Esc start writing", style=C.faint), id="keys"
+            )
+
+    def on_mount(self) -> None:
+        self.query_one(OptionList).focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(event.option.id)
+
+    def action_new(self) -> None:
+        self.dismiss("new")
+
+    def action_close(self) -> None:
+        self.dismiss(None)

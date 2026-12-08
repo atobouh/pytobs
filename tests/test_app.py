@@ -687,3 +687,25 @@ async def test_effects_draw_and_switch_off(tmp_path: Path) -> None:
         app.session.effects = {"rainbow": False}
         app.apply_effects()
         assert C.brackets[1].lower() not in colours(1)
+
+
+async def test_start_screen_opens_a_recent_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    older = tmp_path / "older.py"
+    older.write_text("print('old')\n")
+    from pypraxis.paths import Session
+
+    s = Session.load()
+    s.recent = [str(older)]
+    s.save()
+    app = Pypraxis(path=None, python=sys.executable)
+    async with app.run_test(size=(100, 30)) as pilot:
+        for _ in range(40):
+            await pilot.pause(0.05)
+            if type(app.screen).__name__ == "StartScreen":
+                break
+        assert type(app.screen).__name__ == "StartScreen"
+        await pilot.press("enter")  # first entry: the recent file
+        await pilot.pause()
+        assert app.file_path == older
+        assert app.session.recent[0] == str(older)

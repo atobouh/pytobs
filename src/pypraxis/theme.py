@@ -217,7 +217,9 @@ class G:
     dot = "●"
     sep = "·"
     cross = "×"
-    spinner = "▖▘▝▗"
+    spinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+    ok = "✓"
+    fail = "✗"
     chevron = "›"
 
 

@@ -32,7 +32,9 @@ from textual.widgets.text_area import Selection
 
 from . import explain, git, learn, lint, packages, tracebacks
 from .completion.client import CompletionClient
-from .editor import EFFECTS, CodeEditor
+from .editor import EFFECTS as EDITOR_EFFECTS
+from .editor import CodeEditor
+
 from .editor_text import find_all, outline, rename_symbol, word_at
 from .env import Interpreter, find_interpreter, interpreter_version
 from .output import OutputLog
@@ -47,12 +49,13 @@ from .screens import (
     HistoryScreen,
     EffectsScreen,
     OutlineScreen,
+    StartScreen,
     ThemeScreen,
     TextPrompt,
 )
 from .completion.values import has_import
 from .stats import Stats, fmt_duration, level
-from .theme import C, G, PALETTES, app_theme, apply, heat_shades, theme_id
+from .theme import C, G, PALETTES, app_theme, apply, heat_shades, mix, theme_id
 from .trace_view import Trace, TraceView
 
 SKIP_DIRS = {
@@ -78,6 +81,9 @@ if DEBUG_LOG is not None and DEBUG_LOG.name in ("1", "true", "yes"):
 
 # `name=` inside a call, maybe with a value started: `border_style="re`
 VALUE_RE = re.compile(r"(?<![=!<>\w])([A-Za-z_]\w*)\s*=\s*([\"']?[\w. ]*)$")
+
+# editor effects plus the ones the app draws itself
+EFFECTS = {**EDITOR_EFFECTS, "runfx": "Run animation", "start": "Start screen", "glass": "Glass window"}
 
 
 TRAILING_BLANKS = re.compile(r"\n(?:[ \t]*\n)+[ \t]*\Z")
@@ -216,7 +222,7 @@ OutputLog { height: 1fr; }
 #stdin { height: 1; border: none; padding: 0; margin: 1 2 0 0; background: $c-surface; color: $c-text; display: none; }
 #stdin:focus { border: none; }
 #stdin.show { display: block; }
-#status { dock: bottom; height: 1; background: $c-mantle; color: $c-muted; padding: 0 2; }
+#status { dock: bottom; height: 1; background: $c-mantle; color: $c-muted; padding: 0; }
 Screen.stacked #main { layout: vertical; }
 Screen.stacked #editor-col { width: 1fr; height: 3fr; }
 Screen.stacked #output-col { width: 1fr; height: 2fr; padding: 1 0 0 2; }
@@ -306,6 +312,9 @@ class Pypraxis(App[None]):
         self._note: Text | None = None  # result line for the run header (e.g. after an install)
         self._back: list[tuple[Path, tuple[int, int]]] = []  # where F12 jumped from
         self.git_status: git.Status | None = None  # for the status bar
+        self._flash_on = True  # green/red flash in the run header when a run ends
+        self._flash_at = 0.0
+        self._flash_colour: str | None = None
         self.set_palette(self.session.theme or "", save=False)
 
     # ── layout ───────────────────────────────────────────────────────────────
@@ -389,6 +398,8 @@ class Pypraxis(App[None]):
             target = new_scratch_path()
         self.open_file(target, initial=True)
         self._show_welcome()
+        if wanted is None and self.session.effects.get("start", True):
+            self.call_after_refresh(self.action_start_screen)
         self.editor.focus()
         self._apply_layout()
         self.call_after_refresh(self._after_first_paint)
@@ -545,6 +556,9 @@ class Pypraxis(App[None]):
 
     def _save_session(self) -> None:
         self.session.last_file = str(self.file_path) if self.file_path else None
+        if self.file_path and scratch_dir() not in self.file_path.parents:
+            here = str(self.file_path)
+            self.session.recent = [here, *[f for f in self.session.recent if f != here]][:12]
         self.session.open_files = [str(t.path) for t in self.tabs]
         self.session.save()
 
@@ -1340,7 +1354,7 @@ class Pypraxis(App[None]):
         t = Text(no_wrap=True, overflow="ellipsis")
         run = self.current
         if run and not run.finished:
-            frame = G.spinner[int(time.monotonic() * 8) % len(G.spinner)]
+            frame = G.spinner[int(time.monotonic() * 12) % len(G.spinner)]
             t.append(f"{frame} ", style=C.accent)
             t.append(self._activity or "running", style=C.text)
             t.append(f"   {run.elapsed:5.1f}s", style=C.muted)
@@ -1358,35 +1372,47 @@ class Pypraxis(App[None]):
             t.append_text(self._note)
         elif self.last_run:
             code, seconds = self.last_run
-            t.append(f"{G.run} ", style=C.accent)
-            t.append(f"run {self.run_count}", style=C.text)
-            t.append(f"   {_fmt_seconds(seconds)}", style=C.muted)
+            good = code == 0 and not self._stopped
+            colour = C.ok if good else C.muted if self._stopped else C.error
+            t.append(f"{G.ok if good else G.fail} ", style=Style(color=colour, bold=True))
             if self._stopped:
-                t.append("   stopped", style=C.muted)
+                t.append("stopped", style=C.muted)
+            elif good:
+                t.append("finished", style=C.text)
             else:
-                t.append("   exit ", style=C.muted)
-                t.append(str(code), style=C.ok if code == 0 else C.error)
+                t.append("failed", style=C.text)
+                t.append(f"  exit {code}", style=C.error)
+            t.append(f"  in {_fmt_seconds(seconds)}", style=C.muted)
+            t.append(f"   run {self.run_count}", style=C.faint)
         else:
             t.append("output", style=C.muted)
             t.append("   ^R to run", style=C.faint)
-        self.query_one("#runhead", Static).update(t)
+        head = self.query_one("#runhead", Static)
+        head.update(t)
+        # a short flash of green or red when a run ends, fading back
+        age = time.monotonic() - self._flash_at
+        if self._flash_colour and age < 1.2:
+            head.styles.background = mix(C.mantle, self._flash_colour, 0.32 * (1 - age / 1.2))
+        else:
+            head.styles.background = None
 
     def _render_status(self) -> None:
+        """Coloured blocks: language and file on the left, problems in the middle,
+        position and how far down the file you are on the right."""
         editor = self.editor
         row, col = editor.cursor_location
-        width = self.size.width - 4
+        width = self.size.width
+        strong = Style(color=C.base, bgcolor=C.accent, bold=True)
+        soft_bg = mix(C.mantle, C.accent, 0.22)
+        soft = Style(color=C.text, bgcolor=soft_bg)
         left = Text(no_wrap=True, overflow="ellipsis")
+        left.append(" PY ", style=strong)
         if self.file_path:
-            left.append(short_path(self.file_path), style=C.text)
-        if self.interp:
-            label = f"py {self.py_version}" if self.py_version else "py"
-            venv = self.interp.source if self.interp.source in (".venv", "venv", "env") else None
-            left.append(f"   {label}", style=C.muted)
-            if venv:
-                left.append(f" {G.sep} {venv}", style=C.muted)
+            name = self.file_path.name + (f" {G.dot}" if self.dirty else "")
+            left.append(f" {name} ", style=soft)
         gs = self.git_status
         if gs is not None and gs.root is not None:
-            left.append(f"   ⎇ {gs.branch or 'main'}", style=C.muted)
+            left.append(f"  ⎇ {gs.branch or 'main'}", style=C.muted)
             if gs.changes:
                 left.append(f" {G.dot}{len(gs.changes)}", style=C.warn)
             if gs.ahead:
@@ -1396,26 +1422,28 @@ class Pypraxis(App[None]):
         if diag:
             mid.append(f"{diag.code} ", style=C.error if diag.error else C.warn)
             mid.append(diag.message, style=C.text)
+            mid.append("   F1 details", style=C.faint)
         elif self.diags:
             n = len(self.diags)
             errors = sum(d.error for d in self.diags)
-            mid.append(f"{G.dot} ", style=C.error if errors else C.warn)
-            mid.append(f"{n} problem{'s' if n != 1 else ''}", style=C.muted)
+            mid.append(f"▲ {n} problem{'s' if n != 1 else ''}", style=C.error if errors else C.warn)
         else:
             mid.append(f"{G.dot} ", style=C.ok)
-            mid.append("ruff", style=C.muted)
+            mid.append("no problems", style=C.muted)
         right = Text(no_wrap=True)
-        if diag:
-            right.append("F1 details   ", style=C.faint)
-        right.append(f"Ln {row + 1:<4} Col {col + 1:<3}", style=C.muted)
-        hints = Text(no_wrap=True)
-        for key, label in (("^R", "run"), ("^P", "open"), ("^K", "menu")):
-            hints.append("   ")
-            hints.append(key, style=C.text)
-            hints.append(f" {label}", style=C.muted)
-        if width > 110:
-            right.append_text(hints)
-        gap = 3
+        if self.interp and width > 100:
+            label = f"Python {self.py_version}" if self.py_version else "Python"
+            venv = self.interp.source if self.interp.source in (".venv", "venv", "env") else None
+            right.append(label + (f" {G.sep} {venv}" if venv else "") + "  ", style=C.muted)
+        if width > 130:
+            for key, label in (("^R", "run"), ("^K", "menu")):
+                right.append(key, style=C.text)
+                right.append(f" {label}  ", style=C.muted)
+        right.append(f" Ln {row + 1}, Col {col + 1} ", style=soft)
+        total = max(1, editor.document.line_count)
+        where = "Top" if row == 0 else "End" if row >= total - 1 else f"{(row + 1) * 100 // total}%"
+        right.append(f" {where:>4} ", style=strong)
+        gap = 2
         room = width - right.cell_len - gap
         left.truncate(max(10, min(left.cell_len, room // 2)), overflow="ellipsis")
         room_mid = max(0, room - left.cell_len - gap)
@@ -1899,7 +1927,7 @@ class Pypraxis(App[None]):
         self._stopped = False
         self._note = None
         self._activity = {"run": None, "trace": "recording steps", "tests": "running tests"}[mode]
-        self._debouncers["tick"] = self.set_interval(1 / 8, self._render_runhead)
+        self._debouncers["tick"] = self.set_interval(1 / 12, self._render_runhead)
         await self.current.start()
         self._render_runhead()
 
@@ -1922,6 +1950,10 @@ class Pypraxis(App[None]):
         timer = self._debouncers.pop("tick", None)
         if timer:
             timer.stop()
+        if self._flash_on and not self._stopped:
+            self._flash_at = time.monotonic()
+            self._flash_colour = C.ok if code == 0 else C.error
+            self._debouncers["flash"] = self.set_interval(1 / 15, self._render_runhead, repeat=20)
         stdin = self.query_one("#stdin", Input)
         if stdin.has_focus:
             self.editor.focus()
@@ -2253,8 +2285,9 @@ class Pypraxis(App[None]):
 
     def apply_effects(self) -> None:
         editor = self.editor
-        for key in EFFECTS:
+        for key in EDITOR_EFFECTS:
             editor.effects[key] = self.session.effects.get(key, True)
+        self._flash_on = self.session.effects.get("runfx", True)
         editor._bracket_cache = None
         editor.restyle()
 
@@ -2267,6 +2300,20 @@ class Pypraxis(App[None]):
             self.apply_effects()
 
         self.push_screen(EffectsScreen(EFFECTS, self.editor.effects), done)
+
+    def action_start_screen(self) -> None:
+        if isinstance(self.screen, ModalScreen):
+            return
+        recent = [Path(f) for f in self.session.recent if Path(f).is_file()][:6]
+
+        def done(choice: str | None) -> None:
+            if choice == "new":
+                self.action_new_file()
+            elif choice:
+                self.open_file(Path(choice))
+            self.editor.focus()
+
+        self.push_screen(StartScreen(recent, self.stats.summary(weeks=5)), done)
 
     def action_focus_mode(self) -> None:
         editor = self.editor
@@ -2438,7 +2485,7 @@ class Pypraxis(App[None]):
         out.add_line(Text(""))
         self._note = None
         self._stopped = False
-        self._debouncers["tick"] = self.set_interval(1 / 8, self._render_runhead)
+        self._debouncers["tick"] = self.set_interval(1 / 12, self._render_runhead)
         code = 0
         for step in plan.steps:
             self._activity = f"installing {label}" if "install" in step else "creating .venv"
