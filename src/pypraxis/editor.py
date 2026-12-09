@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import keyword
 import re
 
 from rich.segment import Segment
@@ -16,6 +17,7 @@ from textual.widgets import TextArea
 from textual.widgets.text_area import Selection
 
 from . import learn
+from .edits import BLOCKS, expression_end, indent_rows, needs_f_prefix, reindent_paste, string_start, surround
 from .editor_text import indent_of
 from .folding import FoldedDocument, block_end
 from .lint import Diagnostic
@@ -770,6 +772,11 @@ class CodeEditor(TextArea):
             self.post_message(self.PopupKey(key))
             return
         if key == "tab" and not self.read_only:
+            if not self.selection.is_empty:
+                event.stop()
+                event.prevent_default()
+                self._shift_rows(INDENT)
+                return
             if self._stops and self._next_stop():
                 event.stop()
                 event.prevent_default()
@@ -839,6 +846,8 @@ class CodeEditor(TextArea):
         line = self.document[row]
         nxt = line[col : col + 1]
         prev = line[col - 1 : col] if col else ""
+        if char == "{" and self._brace_in_string(row, col):
+            return True
         if char in CLOSERS or char in "\"'":
             if nxt == char and (char in CLOSERS or self._in_string_or_comment()):
                 self.move_cursor((row, col + 1))
@@ -850,12 +859,63 @@ class CodeEditor(TextArea):
                     return False
                 if nxt and (nxt.isalnum() or nxt == "_"):
                     return False
+            elif char == "(" and self._wrap_call(row, col):
+                return True
             elif nxt and (nxt.isalnum() or nxt == "_"):
                 return False
             self._replace_via_keyboard(char + PAIRS[char], (row, col), (row, col))
             self.move_cursor((row, col + 1))
             return True
         return False
+
+    def _wrap_call(self, row: int, col: int) -> bool:
+        """``print|"hello"`` + ( gives ``print("hello")``: the call takes what follows it."""
+        line = self.document[row]
+        word = re.search(r"[A-Za-z_][A-Za-z0-9_]*$", line[:col])
+        if not word or keyword.iskeyword(word.group(0)):  # if(x): is not a call
+            return False
+        end = expression_end(line, col)
+        if end is None:
+            return False
+        self._replace_via_keyboard("(" + line[col:end] + ")", (row, col), (row, end))
+        self.move_cursor((row, col + 1))
+        return True
+
+    def _brace_in_string(self, row: int, col: int) -> bool:
+        """``{`` inside a plain string: make it an f-string and close the brace. True if handled."""
+        line = self.document[row]
+        quote_at = string_start(line, col)
+        if quote_at is None:
+            return False
+        nxt = line[col : col + 1]
+        if nxt and (nxt.isalnum() or nxt == "_" or nxt == "{"):
+            return False
+        prefix = line[max(0, quote_at - 2) : quote_at].lower()
+        if "b" in prefix:
+            return False
+        if "f" not in prefix:
+            if not needs_f_prefix(line, quote_at):
+                return False
+            self._replace_via_keyboard("f", (row, quote_at), (row, quote_at))
+            col += 1
+        self._replace_via_keyboard("{}", (row, col), (row, col))
+        self.move_cursor((row, col + 1))
+        return True
+
+    async def _on_paste(self, event: events.Paste) -> None:
+        """Pasted lines take the indent of the place they land, not the one they were copied from."""
+        if self.read_only:
+            return
+        event.stop()
+        event.prevent_default()
+        start, end = sorted(self.selection)
+        text = event.text
+        before = self.document[start[0]][: start[1]]
+        if "\n" in text.strip("\r\n") and not before.strip():
+            text = reindent_paste(text, len(before))
+        if result := self._replace_via_keyboard(text, start, end):
+            self.move_cursor(result.end_location)
+        self.focus()
 
     def action_delete_left(self) -> None:
         if self.read_only:
@@ -902,13 +962,34 @@ class CodeEditor(TextArea):
         self._replace_rows(rows, new)
 
     def action_dedent(self) -> None:
+        self._shift_rows(-INDENT)
+
+    def _shift_rows(self, by: int) -> None:
+        """Indent (or dedent) every selected line; the lines stay selected so Tab can repeat."""
+        if self.read_only:
+            return
+        had_selection = not self.selection.is_empty
         rows = self._selected_rows()
-        new = []
-        for r in rows:
-            line = self.document[r]
-            strip = min(INDENT, len(line) - len(line.lstrip(" ")))
-            new.append(line[strip:])
-        self._replace_rows(rows, new)
+        self._replace_rows(rows, indent_rows([self.document[r] for r in rows], by))
+        if had_selection:
+            last = rows.stop - 1
+            self.selection = Selection((rows.start, 0), (last, len(self.document[last])))
+
+    def surround_with(self, index: int) -> None:
+        """Put the selected lines (or the cursor's line) inside an if/for/try/... block."""
+        if self.read_only:
+            return
+        _label, header, placeholder, after = BLOCKS[index]
+        rows = self._selected_rows()
+        new, at = surround([self.document[r] for r in rows], header, after)
+        start = (rows.start, 0)
+        end = (rows.stop - 1, len(self.document[rows.stop - 1]))
+        self._replace_via_keyboard("\n".join(new), start, end)
+        if placeholder:
+            col = at + header.index(placeholder)
+            self.selection = Selection((rows.start, col), (rows.start, col + len(placeholder)))
+        else:
+            self.move_cursor((rows.start, len(new[0])))
 
     def action_duplicate_line(self) -> None:
         row, col = self.cursor_location

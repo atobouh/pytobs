@@ -834,3 +834,39 @@ class StartScreen(ModalScreen[str | None]):
 
     def action_close(self) -> None:
         self.dismiss(None)
+
+
+class SurroundScreen(ModalScreen[int | None]):
+    """Pick the block (if, for, try, ...) to put the selected lines in."""
+
+    DEFAULT_CSS = """
+    SurroundScreen { align: center top; }
+    SurroundScreen > Vertical { width: 52; max-width: 92%; height: auto; margin-top: 3; background: $c-surface; padding: 1 2; }
+    SurroundScreen OptionList, SurroundScreen OptionList:focus { border: none; background: $c-surface; padding: 0; height: auto; }
+    SurroundScreen OptionList > .option-list--option-highlighted { background: $c-overlay; }
+    SurroundScreen #keys { color: $c-faint; height: 1; margin-top: 1; }
+    """
+    BINDINGS = [Binding("escape", "cancel", show=False)]
+
+    def compose(self) -> ComposeResult:
+        from .edits import BLOCKS
+
+        with Vertical():
+            yield Static(Text("Surround the selected lines with", style=Style(color=C.text, bold=True)))
+            options = []
+            for label, header, _placeholder, after in BLOCKS:
+                t = Text()
+                t.append(f"{label:<7}", style=Style(color=C.keyword, bold=True))
+                t.append(header + ("  …  " + after[0] if after else ""), style=C.muted)
+                options.append(Option(t))
+            yield OptionList(*options)
+            yield Static("↑↓ choose   Enter wrap   Esc go back", id="keys")
+
+    def on_mount(self) -> None:
+        self.query_one(OptionList).focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(event.option_index)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)

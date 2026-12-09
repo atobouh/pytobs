@@ -50,6 +50,7 @@ from .screens import (
     EffectsScreen,
     OutlineScreen,
     StartScreen,
+    SurroundScreen,
     ThemeScreen,
     TextPrompt,
 )
@@ -1093,6 +1094,16 @@ class Pypraxis(App[None]):
         row, col = editor.cursor_location
         word, _ = word_at(editor.document[row], col)
         return word
+
+    def action_surround(self) -> None:
+        editor = self.editor
+
+        def done(index: int | None) -> None:
+            editor.focus()
+            if index is not None:
+                editor.surround_with(index)
+
+        self.push_screen(SurroundScreen(), done)
 
     def action_rename_symbol(self) -> None:
         if isinstance(self.focused, FileTree):
@@ -2386,6 +2397,11 @@ class Pypraxis(App[None]):
             "File history",
             "Bring back an earlier committed version of this file  (Alt+H)",
             self.action_file_history,
+        )
+        yield SystemCommand(
+            "Surround with…",
+            "Put the selected lines inside if / for / while / try / def / with",
+            self.action_surround,
         )
         yield SystemCommand("Outline", "Functions and classes in this file  (Ctrl+O)", self.action_outline)
         yield SystemCommand("Go to line", "Jump to a line number  (Ctrl+O, then :42)", self.action_goto_line)

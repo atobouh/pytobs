@@ -760,3 +760,44 @@ async def test_start_screen_opens_a_recent_file(tmp_path: Path, monkeypatch: pyt
         await pilot.pause()
         assert app.file_path == older
         assert app.session.recent[0] == str(older)
+
+
+async def test_typing_helpers_in_the_editor(tmp_path: Path) -> None:
+    from textual import events
+    from textual.widgets.text_area import Selection
+
+    script = tmp_path / "q.py"
+    script.write_text('print"hello"\nname = "Ada"\nx = 1\ny = 2\n')
+    app = Pypraxis(path=script, python=sys.executable)
+    async with app.run_test(size=(120, 30)) as pilot:
+        await pilot.pause(0.2)
+        ed = app.editor
+        # ( in front of text wraps it in the call
+        ed.move_cursor((0, 5))
+        await pilot.press("left_parenthesis")
+        assert ed.document[0] == 'print("hello")' and ed.cursor_location == (0, 6)
+        # { inside a plain string makes it an f-string
+        ed.move_cursor((0, 12))
+        await pilot.press("space", "left_curly_bracket")
+        assert ed.document[0] == 'print(f"hello {}")' and ed.cursor_location == (0, 15)
+        # Tab indents the selected lines and keeps them selected; Shift+Tab undoes it
+        ed.selection = Selection((2, 0), (3, 5))
+        await pilot.press("tab")
+        assert ed.document[2] == "    x = 1" and ed.document[3] == "    y = 2"
+        assert ed.selection == Selection((2, 0), (3, 9))
+        await pilot.press("shift+tab")
+        assert ed.document[2] == "x = 1" and ed.document[3] == "y = 2"
+        # surround with: the lines go under an if and "condition" is selected to type over
+        ed.selection = Selection((2, 0), (3, 5))
+        app.action_surround()
+        await pilot.pause(0.1)
+        await pilot.press("enter")
+        await pilot.pause(0.1)
+        assert ed.document.lines[2:5] == ["if condition:", "    x = 1", "    y = 2"]
+        assert ed.selected_text == "condition"
+        # a paste takes the indent of where it lands
+        ed.move_cursor((5, 0))
+        ed.insert("    ")
+        ed.post_message(events.Paste("        for i in r:\n            print(i)"))
+        await pilot.pause(0.1)
+        assert ed.document.lines[5:7] == ["    for i in r:", "        print(i)"]

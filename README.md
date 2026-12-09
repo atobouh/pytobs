@@ -91,6 +91,11 @@ To remove everything: `pypraxis --uninstall` and then `uv tool uninstall pypraxi
 | **Shift+↑ ↓**, then **Backspace** / **Ctrl+X** | Delete / cut every selected line |
 | **Ctrl+Shift+K** | Delete the selected lines (whole lines, even if only partly selected) |
 | **Alt+↑ / Alt+↓** | Move lines up / down |
+| **Tab / Shift+Tab** on a selection | Indent / unindent every selected line (they stay selected, so press again for more) |
+| **Ctrl+K → Surround with…** | Put the selected lines inside an `if`, `for`, `while`, `try`, `def` or `with` |
+| typing **`(`** before text | `print` + `(` in front of `"hello"` gives `print("hello")` |
+| typing **`{`** in a string | Turns it into an f-string: `"Hi {}"` becomes `f"Hi {}"` |
+| pasting | Pasted lines take the indent of where you paste them |
 | **F2** | Rename a variable or function everywhere in this file (strings and comments are left alone) |
 | **Ctrl+/** | Comment or uncomment lines |
 | **Ctrl+D** | Duplicate line (in the input box: end of input) |

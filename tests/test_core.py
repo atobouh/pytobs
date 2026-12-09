@@ -248,3 +248,41 @@ def test_looks_helpers() -> None:
     assert [(s, e) for s, e, _ in spans] == [(13, 16), (36, 40)]
     assert spans[0][2] == "ansi:1"  # rich's red: shown with the theme's red
     assert line_changes("a\nb\nc\n", "a\nB\nc\nd\n") == {1: "change", 3: "add"}
+
+
+def test_typing_helpers() -> None:
+    from pypraxis.edits import expression_end, needs_f_prefix, reindent_paste, string_start, surround
+
+    def wrap(line: str) -> str:
+        col = line.index("|")
+        line = line.replace("|", "")
+        end = expression_end(line, col)
+        return line if end is None else line[:col] + "(" + line[col:end] + ")" + line[end:]
+
+    assert wrap('print|"hello"') == 'print("hello")'
+    assert wrap('print|"a, b", x') == 'print("a, b", x)'
+    assert wrap("foo(len|items, 2)") == "foo(len(items), 2)"
+    assert wrap("if len|items:") == "if len(items):"
+    assert wrap("total = sum|nums  # all") == "total = sum(nums)  # all"
+    assert wrap("print|x = 3") == "print(x) = 3"
+    assert wrap("print|") == "print"
+    assert wrap('print|"unfinished') == 'print"unfinished'
+    assert wrap("print| x") == "print x"
+    assert wrap("name|.upper()") == "name.upper()"
+
+    assert string_start('x = "Hi ', 8) == 4
+    assert string_start('x = "a" + ', 10) is None
+    assert string_start("# say 'hi", 9) is None
+    assert needs_f_prefix('x = "a', 4) and needs_f_prefix('r"a', 1)
+    assert not needs_f_prefix('f"a', 1) and not needs_f_prefix('b"a', 1)
+
+    code = "        if x:\n            y = 1\n        z = 2"
+    assert reindent_paste(code, 4) == "if x:\n        y = 1\n    z = 2"
+    assert reindent_paste("if x:\n            y = 1", 0) == "if x:\n    y = 1"  # copied mid-line
+    assert reindent_paste("\tfor i in r:\n\t\tprint(i)\n", 0) == "for i in r:\n    print(i)\n"
+    assert reindent_paste("one line", 8) == "one line"
+
+    lines, at = surround(["    a = 1", "", "    print(a)"], "if condition:", [])
+    assert at == 4 and lines == ["    if condition:", "        a = 1", "", "        print(a)"]
+    lines, _ = surround(["x()"], "try:", ["except Exception as error:", "    print(error)"])
+    assert lines == ["try:", "    x()", "except Exception as error:", "    print(error)"]
