@@ -388,6 +388,8 @@ class CodeEditor(TextArea):
                 if lo <= row < hi:
                     text = self.document[row]
                     for col, depth in found:
+                        if col >= len(text):
+                            continue
                         b0 = len(text[:col].encode())
                         highlights[row].append(
                             (b0, b0 + len(text[col].encode()), f"pypraxis.bracket{depth % 3}")
@@ -633,8 +635,10 @@ class CodeEditor(TextArea):
             self._skipping = False
 
     def edit(self, edit):
-        result = super().edit(edit)
+        # count the change before TextArea rebuilds the highlights, or the bracket
+        # cache would still describe the old text
         self._edits += 1
+        result = super().edit(edit)
         if self.folds:
             top, bottom = edit.top[0], edit.bottom[0]
             delta = result.end_location[0] - bottom
@@ -655,6 +659,14 @@ class CodeEditor(TextArea):
                 self.folds = kept
                 self._apply_folds()
         return result
+
+    def _undo_batch(self, edits) -> None:
+        self._edits += 1
+        super()._undo_batch(edits)
+
+    def _redo_batch(self, edits) -> None:
+        self._edits += 1
+        super()._redo_batch(edits)
 
     def undo(self) -> None:
         super().undo()

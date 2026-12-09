@@ -661,6 +661,21 @@ async def test_theme_picker_previews_and_keeps(tmp_path: Path) -> None:
     apply("Paper")
 
 
+async def test_deleting_a_closing_quote_with_rainbow_brackets(tmp_path: Path) -> None:
+    script = tmp_path / "p.py"
+    script.write_text('Path.absolute(self="")\n')
+    app = Pypraxis(path=script, python=sys.executable)
+    async with app.run_test(size=(100, 20)) as pilot:
+        await pilot.pause(0.2)
+        ed = app.editor
+        ed.move_cursor((0, 21))
+        await pilot.press("backspace")  # crashed: the bracket cache still had ) at column 21
+        await pilot.press("backspace", "backspace")
+        await pilot.press("ctrl+z")
+        await pilot.pause(0.1)
+        assert app.is_running and ed.document[0].startswith("Path.absolute(")
+
+
 async def test_effects_draw_and_switch_off(tmp_path: Path) -> None:
     script = tmp_path / "fx.py"
     script.write_text("def f(x):\n    return [(x)]\n" + "".join(f"y{i} = {i}\n" for i in range(40)))
