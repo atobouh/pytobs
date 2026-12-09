@@ -589,13 +589,13 @@ async def test_value_suggestions_from_the_library(tmp_path: Path) -> None:
     script.write_text('from rich.panel import Panel\n\nPanel.fit("hi")\n')
     app = Pypraxis(path=script, python=sys.executable)
     async with app.run_test(size=(120, 30)) as pilot:
-        for _ in range(200):
+        for _ in range(600):  # first Jedi load of rich is slow on CI
             await pilot.pause(0.05)
             if app.completion.alive and app.completion.python:
                 break
         app.editor.move_cursor((2, 14))
         await _type(pilot, ", box=")
-        for _ in range(200):
+        for _ in range(600):  # first Jedi load of rich is slow on CI
             await pilot.pause(0.05)
             if app._comp_view:
                 break
@@ -608,7 +608,7 @@ async def test_value_suggestions_from_the_library(tmp_path: Path) -> None:
         assert 'Panel.fit("hi", box=box.HEAVY' in app.editor.text
         await _type(pilot, ", border_style=")
         await pilot.press("quotation_mark")
-        for _ in range(200):
+        for _ in range(600):  # first Jedi load of rich is slow on CI
             await pilot.pause(0.05)
             if app._comp_view:
                 break
